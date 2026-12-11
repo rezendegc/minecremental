@@ -19,7 +19,18 @@ function migrateSave(s) {
   const d = newSave(s.seed);
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
   delete s.market; // market prices were removed (v13)
-  for (const n in s.chars || {}) { const c = s.chars[n]; if (c.sharpT) for (const l in c.sharpT) c.sharpT[l] = Math.min(c.sharpT[l] || 0, BAL.sharpMax); } // v14: sharpening is per tool, capped
+  // v14: sharpening is per tool and capped at sharpMax. Levels above the cap are removed and refunded at the
+  // price paid under v11-v13 (15 × 1.13^level, levels counted by the lifetime total `sharp`). Runs once: after it, sharpT ≤ cap.
+  for (const n in s.chars || {}) {
+    const c = s.chars[n]; if (!c.sharpT) continue;
+    for (const l in c.sharpT) {
+      const extra = (c.sharpT[l] || 0) - BAL.sharpMax; if (extra <= 0) continue;
+      const top = Math.max(c.sharp && c.sharp[l] || 0, c.sharpT[l]);
+      let g = 0; for (let i = top - extra; i < top; i++) g += 15 * Math.pow(1.13, i);
+      c.gold = (c.gold || 0) + g; c.sharpRefund = (c.sharpRefund || 0) + g;
+      c.sharpT[l] = BAL.sharpMax; if (c.sharp) c.sharp[l] = Math.min(c.sharp[l], top - extra);
+    }
+  }
   for (const n in s.chars) { const c = s.chars[n], dc = newChar(n); for (const k in dc) if (c[k] === undefined) c[k] = dc[k]; }
   return s;
 }
@@ -51,6 +62,7 @@ const Host = {
     this.send(pid, { t: 'init', v: GAME_VERSION, seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, ways: this.save.ways });
     this.sendCarts(pid); this.sendDrills(pid);
     this.log(name + ' joined the world.', '#9f9');
+    if (C.sharpRefund) { this.tell(P, '🔧 Sharpening now belongs to the tool you hold (max ' + BAL.sharpMax + ' levels). Levels above that were refunded: +' + fmt(C.sharpRefund) + ' gold.', '#8f8'); delete C.sharpRefund; P.meDirty = true; }
     this.teamDirty = true;
     return P;
   },
