@@ -107,3 +107,6 @@ PeerJS's JSON serialization refuses any single message of 16,300 bytes or more (
 
 ## Versioning
 `GAME_VERSION` (top of `js/data.js`) goes in `hello` (friend → host) and `init` (host → friend). A host that gets a different version answers `{t:'version', v}` instead of joining the friend. A friend that gets an `init` with a different version disconnects. Either way the friend sees "Version mismatch … press Ctrl+F5". `tools/build.ps1` stamps the version into `index.html`'s `js/*.js?v=N` links: GitHub Pages lets browsers cache files for 10 minutes, and a plain F5 can keep stale scripts.
+
+## X-ray (`R.xrayInit` / `R.xrayStep` in render.js)
+Prospector's Eye (`xray`, radius 8 per level, ores in `ORE_SET`) and Resonance (`cxray`, radius 10 per level, chisel blocks except plants worth under 20 g) are client-side only. About once a second, or after moving 2 blocks, the client scans its own deterministic world copy and draws up to 1500 small see-through cubes (`depthTest: false`) in each block's most vivid texture color. A radius-20 scan takes about 5 ms. No network traffic.

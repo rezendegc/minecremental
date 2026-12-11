@@ -157,7 +157,7 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
 'use strict';
 // Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
 // friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
-const GAME_VERSION = 11;
+const GAME_VERSION = 12;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
@@ -2108,6 +2108,7 @@ const R = {
     // crack overlay + selection box
     this.crackTex = [];
     for (let i = 0; i < 10; i++) { const c = document.createElement('canvas'); c.width = c.height = 16; const j = this.atlas.index['crack' + i]; c.getContext('2d').drawImage(this.atlas.canvas, (j % 16) * 16, Math.floor(j / 16) * 16, 16, 16, 0, 0, 16, 16); const tx = new THREE.CanvasTexture(c); tx.magFilter = tx.minFilter = THREE.NearestFilter; tx.generateMipmaps = false; this.crackTex.push(tx); }
+    this.xrayInit();
     this.crack = new THREE.Mesh(new THREE.BoxGeometry(1.004, 1.004, 1.004), new THREE.MeshBasicMaterial({ map: this.crackTex[0], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
     this.crack.visible = false; this.scene.add(this.crack);
     this.sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6 }));
@@ -2339,7 +2340,49 @@ const R = {
   },
 
   // ---------- frame ----------
+  // ---------- x-ray (Prospector's Eye: ores; Resonance: chisel blocks) ----------
+  // Client-side only: the world is deterministic, so each client scans its own copy (no network).
+  xrayInit() {
+    const geo = new THREE.BoxGeometry(0.62, 0.62, 0.62);
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, fog: false });
+    this.xray = new THREE.InstancedMesh(geo, mat, 1500); this.xray.renderOrder = 999; this.xray.count = 0; this.xray.frustumCulled = false;
+    this.xray.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.xray);
+    this.xrayT = 0; this.xrayAt = null;
+    // marker colour per block: the most saturated pixel of its texture (the ore speck, not the stone around it)
+    const ctx = this.atlas.canvas.getContext('2d'); this.xrayCol = {};
+    // ores, and chisel blocks worth finding (not the cheap surface flowers and mushrooms)
+    const want = id => { const b = BLOCKS[id]; return b && b.value > 0 && (ORE_SET.has(id) || (b.tool === 'c' && !(b.plant && b.value < 20))); };
+    for (const b of BLOCKS) if (b && want(b.id)) {
+      const name = b.tex[1] || b.tex[0], i = this.atlas.index[name]; if (i === undefined) continue;
+      const d = ctx.getImageData((i % 16) * 16, Math.floor(i / 16) * 16, 16, 16).data; let best = 0, col = new THREE.Color(1, 1, 0.6);
+      for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 100) continue; const c = new THREE.Color(d[k] / 255, d[k + 1] / 255, d[k + 2] / 255), hsl = {}; c.getHSL(hsl); const s = hsl.l > 0.15 && hsl.l < 0.8 ? hsl.s + 0.01 : 0; if (s > best) { best = s; col = c; } }
+      { const hsl = {}; col.getHSL(hsl); col.setHSL(hsl.h, Math.min(1, hsl.s * 1.3), Math.max(0.5, Math.min(0.7, hsl.l))); }   // bright enough to read through walls
+      this.xrayCol[b.id] = col;
+    }
+  },
+  xrayStep(dt, me) {
+    if (!this.xray) return;
+    const st = me && me.C ? skillStats(me.C.skills) : {}, rOre = st.xray || 0, rCh = st.cxray || 0;
+    if (!rOre && !rCh) { this.xray.count = 0; return; }
+    this.xray.material.opacity = 0.75 + 0.15 * Math.sin(performance.now() / 300);
+    this.xrayT -= dt;
+    const px = Math.floor(me.x), py = Math.floor(me.y + 1), pz = Math.floor(me.z), a = this.xrayAt;
+    const moved = !a || Math.abs(a[0] - px) + Math.abs(a[1] - py) + Math.abs(a[2] - pz) >= 2;
+    if (this.xrayT > 0 && !moved) return;
+    this.xrayT = 1; this.xrayAt = [px, py, pz];
+    const R = Math.max(rOre, rCh), found = [];
+    for (let y = Math.max(0, py - R); y <= Math.min(WORLD_H - 1, py + R); y++) for (let z = pz - R; z <= pz + R; z++) for (let x = px - R; x <= px + R; x++) {
+      const id = World.get(x, y, z); if (!id || !this.xrayCol[id]) continue;
+      const d2 = (x - px) ** 2 + (y - py) ** 2 + (z - pz) ** 2, r = ORE_SET.has(id) ? rOre : rCh;
+      if (d2 <= r * r) found.push([d2, x, y, z, id]);
+    }
+    found.sort((p, q) => p[0] - q[0]);
+    const n = Math.min(found.length, 1500), m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) { const [, x, y, z, id] = found[i]; m.makeTranslation(x + 0.5, y + 0.5, z + 0.5); this.xray.setMatrixAt(i, m); this.xray.setColorAt(i, this.xrayCol[id]); }
+    this.xray.count = n; this.xray.instanceMatrix.needsUpdate = true; if (this.xray.instanceColor) this.xray.instanceColor.needsUpdate = true;
+  },
   frame(dt, me) {
+    this.xrayStep(dt, me);
     const cam = this.camera;
     // sky colour follows the ring you're in, darkened at night
     this.dayT = (this.dayT + dt / 600) % 1;
