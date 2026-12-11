@@ -19,6 +19,7 @@ function migrateSave(s) {
   const d = newSave(s.seed);
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
   delete s.market; // market prices were removed (v13)
+  for (const n in s.chars || {}) { const c = s.chars[n]; if (c.sharpT) for (const l in c.sharpT) c.sharpT[l] = Math.min(c.sharpT[l] || 0, BAL.sharpMax); } // v14: sharpening is per tool, capped
   for (const n in s.chars) { const c = s.chars[n], dc = newChar(n); for (const k in dc) if (c[k] === undefined) c[k] = dc[k]; }
   return s;
 }
@@ -111,7 +112,7 @@ const Host = {
   mineTimeFor(C, bid) {
     if (bid >= B.seal_a && bid <= B.seal_c) return (C.tools[BLOCKS[bid].tool] || 0) >= 8 ? 6 : Infinity;
     if (bid === B.heart) return World.sealsLeft <= 0 ? 8 : Infinity;
-    let t = mineTime(bid, C.tools, this.stats(C), C.sharp);
+    let t = mineTime(bid, C.tools, this.stats(C), C.sharpT);
     if (this.S.event && this.S.event.id === 'frenzy') t /= 1.5;
     return t;
   },
@@ -253,7 +254,7 @@ const Host = {
     const st = this.stats(C);
     switch (k) {
       case 'tool': { if (C.tools[line] >= MAX_TIER) return Infinity; let p = toolPrice(line, C.tools[line] + 1, C.tools); if (st.jack) p = toolPrice(line, C.tools[line] + 1, {}) * Math.sqrt(p / toolPrice(line, C.tools[line] + 1, {})); return Math.round(p * this.disc(C)); }
-      case 'sharp': return C.tools[line] ? Math.round(sharpPrice(line, C.tools, C.sharp[line]) * this.disc(C)) : Infinity;
+      case 'sharp': return C.tools[line] ? Math.round(sharpPrice(line, C.tools, C.sharpT[line]) * this.disc(C)) : Infinity;
       case 'bag': return Math.round(bagPrice(C.bagN) * this.disc(C));
       case 'cart': return Math.round(cartPrice(C.cartN) * this.disc(C));
       case 'cartSpd': return Math.round(upPrice(BAL.cartSpdCost, BAL.cartSpdCostG, C.cartSpdL) * this.disc(C));

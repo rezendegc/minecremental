@@ -13,14 +13,14 @@ Nine tiers (`TIER_NAME`, 0..8): Hand(0), Wood, Stone, Copper, Iron, Gold, Diamon
 |---|---|
 | Tool price | `toolBase(30) * toolGrowth(7)^(tier-1) * specMul(1.18)^(sum of tiers owned in the OTHER 3 lines)` |
 | specMul penalty | Specialise or pay. *Jack of All Trades* (`t4`) makes price `base*sqrt(price/base)` (halves the exponent) |
-| Sharpening | per line, permanent x1.07 speed per level; price = `15 * 1.13^(levels you own on that line)`, independent of tool tier (buying early with a cheap tool saves nothing). `sharpT` is no longer used |
+| Sharpening | belongs to the tool you hold: x1.08 speed per level, up to 15 levels per tool (x3.17); crafting the next tier starts a fresh, unsharpened tool. Price = `max(15, 0.03 * next-tier tool price (x3 at max tier)) * 1.15^levels on this tool`. Stored in `sharpT` (`sharp` keeps a lifetime count, unused) |
 | Bag | `bagCap = (24 + 12*bagN) * (1 + bonus)`; `bagPrice` ~1.55^n |
 | Discounts | `disc`: Coupon Clipper (-5%/lvl), Trader's Fair event (x0.7), TNT/waystone extra discounts |
 
 ## Mining rules (`mineTime` in data.js; host re-checks via `Host.mineTimeFor`)
 `Infinity` = cannot mine. Block fields: `tool` (line, `h` = anything, `x` = unbreakable), `tier`, `hard` (seconds at exactly its tier). Evaluated in this order:
 
-1. **Right line, tool tier >= block tier (and tier > 0):** `hard * 1.45^(blockTier - toolTier)` (higher tools are faster), divided by 1.07^sharpLevels.
+1. **Right line, tool tier >= block tier (and tier > 0):** `hard * 1.45^(blockTier - toolTier)` (higher tools are faster), divided by 1.08^(sharpening levels on this tool).
 2. **Hand rule:** tier-0 blocks can be mined bare-handed: `hard * 3.5`.
 3. **Grace rule:** right line, tool tier > 0 but 1-2 tiers too low: `hard * 3 * 2^gap`. **Barriers are never graceful.**
 4. **Chisel-on-stone rule:** pickaxe blocks in `STONE_SET` (stone, mossy, sandstone, grotto, tundra, calcite, moss rock, ash stone, void stone, cobble) can be chipped by a Chisel of >= block tier: `hard * 3 * 1.45^(tier - chiselTier)`.

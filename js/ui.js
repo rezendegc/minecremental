@@ -89,17 +89,18 @@ const UI = {
     if (this.panel === 'map') this.drawMap();
   },
   btn(label, price, act, extra = '') {
+    if (price == null) price = Infinity;   // JSON turns Infinity into null
     const ok = price <= Me.C.gold && price < Infinity;
     return '<button class="buy ' + (ok ? '' : 'no') + '" data-act=\'' + JSON.stringify(act) + '\'' + extra + '>' + label + '<br><b>' + (price === Infinity ? 'MAX' : '🪙 ' + fmt(price)) + '</b></button>';
   },
   p_shop() {
     const C = Me.C, P = Me.prices;
-    let h = '<h2>🛒 Shop <small>🪙 ' + fmt(C.gold) + '</small></h2><div class="tip">Tools never break. Each tool tier you own in one line makes the OTHER lines ×' + BAL.specMul + ' pricier — specialise with your friends, or pay up!</div><h3>Tools</h3><div class="grid">';
+    let h = '<h2>🛒 Shop <small>🪙 ' + fmt(C.gold) + '</small></h2><div class="tip">Tools never break. Sharpening upgrades the tool you hold (up to ' + BAL.sharpMax + ' levels); a newly crafted tool starts unsharpened. Each tool tier you own in one line makes the OTHER lines ×' + BAL.specMul + ' pricier — specialise with your friends, or pay up!</div><h3>Tools</h3><div class="grid">';
     for (const l of LINES) {
       const t = C.tools[l];
-      h += '<div class="card"><img src="' + toolIcon(l, TIER_COLOR[Math.max(1, t)]).toDataURL() + '"><div><b>' + (t ? TIER_NAME[t] : 'No') + ' ' + LINE_NAME[l] + '</b> <small>sharpness ' + C.sharp[l] + ' (×' + Math.pow(1 + BAL.sharpGain, C.sharp[l]).toFixed(1) + ')</small><br><small>' + LINE_DESC[l] + '</small></div>' +
+      h += '<div class="card"><img src="' + toolIcon(l, TIER_COLOR[Math.max(1, t)]).toDataURL() + '"><div><b>' + (t ? TIER_NAME[t] : 'No') + ' ' + LINE_NAME[l] + '</b> ' + (t ? '<small>sharpened ' + C.sharpT[l] + '/' + BAL.sharpMax + ' (×' + Math.pow(1 + BAL.sharpGain, C.sharpT[l]).toFixed(2) + ' speed)</small>' : '') + '<br><small>' + LINE_DESC[l] + '</small></div>' +
         this.btn(t < MAX_TIER ? 'Craft ' + TIER_NAME[t + 1] : 'Maxed', P['tool_' + l], { t: 'buy', k: 'tool', line: l }) +
-        (t ? this.btn('Sharpen ×' + (1 + BAL.sharpGain).toFixed(2) + ' speed', P['sharp_' + l], { t: 'buy', k: 'sharp', line: l }) : '') + '</div>';
+        (t ? this.btn(C.sharpT[l] >= BAL.sharpMax ? 'Fully sharpened' : 'Sharpen ×' + (1 + BAL.sharpGain).toFixed(2) + ' speed', P['sharp_' + l], { t: 'buy', k: 'sharp', line: l }) : '') + '</div>';
     }
     h += '</div><h3>Gear</h3><div class="grid">';
     h += '<div class="card"><div><b>Bigger Bag</b><br><small>+' + BAL.bagStep + ' slots (now ' + Me.bagMax + ')</small></div>' + this.btn('Upgrade', P.bag, { t: 'buy', k: 'bag' }) + '</div>';

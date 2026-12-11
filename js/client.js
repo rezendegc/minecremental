@@ -137,7 +137,7 @@ function myMineTime(bid) {
   const C = Me.C; if (!C) return Infinity;
   if (bid >= B.seal_a && bid <= B.seal_c) return (C.tools[BLOCKS[bid].tool] || 0) >= 8 ? 6 : Infinity;
   if (bid === B.heart) return Client.seals <= 0 ? 8 : Infinity;
-  let t = mineTime(bid, C.tools, skillStats(C.skills), C.sharp);
+  let t = mineTime(bid, C.tools, skillStats(C.skills), C.sharpT);
   if (Client.event && Client.event.id === 'frenzy') t /= 1.5;
   return t;
 }
