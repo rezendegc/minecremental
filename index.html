@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecremental</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div id="title">
+  <div class="box">
+    <h1>MINE<span>CREMENTAL</span></h1>
+    <p class="sub">Mine. Sell. Upgrade. Empty the world — together.</p>
+    <label>Your name <input id="name" maxlength="16" placeholder="Steve-ish"></label>
+    <div id="slots"></div>
+    <div class="row"><button id="btnHost">Create world & host</button><button id="btnNew" class="alt">New world</button></div>
+    <div class="row"><input id="code" maxlength="5" placeholder="ROOM CODE"><button id="btnJoin">Join friend</button></div>
+    <div class="row small"><button id="btnExport" class="alt">Export save</button><button id="btnImport" class="alt">Import save</button><input type="file" id="file" accept=".json" hidden></div>
+    <div id="status"></div>
+    <p class="hint">Best with 4 friends: one hosts (their browser keeps the world and saves it every 10 s), the others join with the room code.</p>
+  </div>
+</div>
+<div id="game">
+  <canvas id="cv"></canvas>
+  <canvas id="endCv"></canvas>
+  <div id="hud">
+    <div id="cross">+</div>
+    <div id="hint"></div>
+    <div id="stats"></div>
+    <div id="reserve"></div>
+    <div id="event"></div>
+    <div id="compass"></div>
+    <div id="team"></div>
+    <div id="where"></div>
+    <div id="hotbar"></div>
+    <div id="log"></div>
+    <input id="chatIn" maxlength="160" placeholder="Say something… (Enter)">
+    <div id="toasts"></div>
+    <div id="banner"></div>
+    <div id="net"></div><div id="fps"></div>
+    <div id="keys">B shop · K skills · L ledger · C codex · M map · F waystones · R recall · H help</div>
+  </div>
+  <div id="pause"><div>Click to play<small>WASD + mouse · H for help</small></div></div>
+  <div id="panel"><button id="panelX">✕</button><div id="panelBody"></div></div>
+  <div id="disc"><div><p id="discMsg"></p><button id="discBtn">Back to title</button></div></div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/tex.js"></script>
+<script src="js/world.js"></script>
+<script src="js/host.js"></script>
+<script src="js/net.js"></script>
+<script src="js/render.js"></script>
+<script src="js/client.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ending.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

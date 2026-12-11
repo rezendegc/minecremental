@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Minecremental — balance simulator</title>
+<style>body{background:#14161d;color:#ddd;font:13px monospace;padding:16px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #333;padding:3px 7px;text-align:right}th{color:#9fb4ff}h2{color:#ffd34a}.bad{color:#f77}.ok{color:#7f7}canvas{background:#0c0d12;border:1px solid #333;display:block;margin:8px 0}button{font:inherit;padding:6px 12px}</style></head>
+<body>
+<h2>Minecremental — balance simulator</h2>
+<p>Runs the real host code headless with bots on the real world. Targets: purchase gaps median &lt; 90 s early / &lt; 240 s late, no gap over 300 s ("never stuck"); the World Reserve should empty in 4–6 h with 4 players.</p>
+<p>Bots <input id="nb" value="4" size="2"> · seed <input id="sd" value="12345" size="7"> · max hours <input id="hr" value="8" size="3"> · reserve <input id="rs" value="" size="10" placeholder="(BAL)"> · player speed ×<input id="apm" value="1" size="3"> <button id="go">Run</button> <span id="st"></span></p>
+<div id="out"></div>
+<script>const Net = { code: null, online: false, isHost: true, broadcast() { }, sendTo() { } }; const Client = { onMsg() { } };</script>
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/host.js"></script>
+<script src="js/sim.js"></script>
+<script>
+function line(cv, series, opt) {
+  const x = cv.getContext('2d'), W = cv.width, H = cv.height, P = 40; x.clearRect(0, 0, W, H);
+  let mx = 0, my = 0, mn = Infinity; for (const s of series) for (const [a, b] of s.d) { mx = Math.max(mx, a); my = Math.max(my, b); mn = Math.min(mn, b); }
+  const log = opt.log; const Y = v => log ? H - P - (Math.log10(Math.max(1, v)) / Math.log10(Math.max(10, my))) * (H - 2 * P) : H - P - v / (my || 1) * (H - 2 * P);
+  x.strokeStyle = '#333'; x.fillStyle = '#888'; for (let h = 0; h <= mx / 3600; h++) { const X = P + h * 3600 / mx * (W - 2 * P); x.beginPath(); x.moveTo(X, P); x.lineTo(X, H - P); x.stroke(); x.fillText(h + 'h', X - 6, H - P + 14); }
+  for (const s of series) { x.strokeStyle = s.c; x.lineWidth = 2; x.beginPath(); s.d.forEach(([a, b], i) => { const X = P + a / mx * (W - 2 * P); i ? x.lineTo(X, Y(b)) : x.moveTo(X, Y(b)); }); x.stroke(); }
+  x.fillStyle = '#ccc'; x.fillText(opt.title + (log ? ' (log)' : '') + '  max ' + fmt(my), P, 16);
+  series.forEach((s, i) => { x.fillStyle = s.c; x.fillText(s.n, W - 160, 16 + i * 14); });
+}
+document.getElementById('go').onclick = () => {
+  const st = document.getElementById('st'); st.textContent = 'running…';
+  setTimeout(() => {
+    const rs = +document.getElementById('rs').value; if (rs) BAL.reserve = rs;
+    const t0 = performance.now();
+    const R = Sim.run({ bots: +document.getElementById('nb').value, seed: +document.getElementById('sd').value, hours: +document.getElementById('hr').value, apm: +document.getElementById('apm').value });
+    window.LAST = R;
+    st.textContent = 'done in ' + ((performance.now() - t0) / 1000).toFixed(1) + 's';
+    let h = '<h3>Result: ' + (R.end ? 'World Reserve emptied at <b class="' + (R.end > 4 * 3600 && R.end < 6 * 3600 ? 'ok' : 'bad') + '">' + fmtTime(R.end) + '</b>' : 'reserve NOT emptied after ' + fmtTime(R.t) + ' (' + fmt(Host.save.reserve) + ' left)') + '</h3>';
+    h += '<table><tr><th>bot</th><th>lvl</th><th>tools a/p/s/c</th><th>lifetime gold</th><th>sold</th><th>buys</th><th>gap med</th><th>p95</th><th>max</th><th>0-1h med/p95/max</th><th>1-3h</th><th>3h+</th><th>carts</th><th>drills</th><th>codex</th></tr>';
+    const c = (v, lim) => '<span class="' + (v > lim ? 'bad' : 'ok') + '">' + Math.round(v) + '</span>';
+    for (const b of R.bots) h += '<tr><td>' + b.name + '</td><td>' + b.lvl + '</td><td>' + [b.tools.a, b.tools.p, b.tools.s, b.tools.c].join('/') + '</td><td>' + fmt(b.life) + '</td><td>' + fmt(b.sold) + '</td><td>' + b.buys + '</td><td>' + Math.round(b.med) + '</td><td>' + Math.round(b.p95) + '</td><td>' + c(b.max, 300) + '</td>' + b.ph.map((p, i) => '<td>' + c(p[0], i ? 240 : 90) + '/' + Math.round(p[1]) + '/' + c(p[2], 300) + ' (' + p[3] + ')</td>').join('') + '<td>' + b.cartN + '</td><td>' + b.drillN + '</td><td>' + b.codex + '</td></tr>';
+    h += '</table><p>Ring first reached: ' + Object.entries(R.ringT).map(([r, t]) => RINGS[r].name + ' ' + fmtTime(t)).join(' · ') + '</p>';
+    const tt = {}; for (const [t, i, k] of R.buys) if (k.startsWith('tool_')) (tt[i] = tt[i] || []).push(k.slice(5) + '@' + fmtTime(t));
+    h += '<p>Tool timeline:<br>' + Object.entries(tt).map(([i, l]) => R.bots[i].name + ': ' + l.join(', ')).join('<br>') + '</p>';
+    h += '<canvas id="c1" width="900" height="260"></canvas><canvas id="c2" width="900" height="260"></canvas>';
+    document.getElementById('out').innerHTML = h;
+    const cols = ['#f66', '#6af', '#fd5', '#7f7', '#f7f', '#7ff'];
+    line(document.getElementById('c1'), [{ n: 'World Reserve', c: '#f36', d: R.reserve.map(r => [r[0], r[1]]) }], { title: 'World Reserve' });
+    line(document.getElementById('c2'), R.bots.map((b, i) => ({ n: b.name, c: cols[i], d: R.reserve.map(r => [r[0], r[2][i]]) })), { title: 'Lifetime gold per bot', log: true });
+  }, 30);
+};
+</script>
+</body></html>
+<script>
+// compact text summary (used by the dev tools / automated checks)
+function simSummary(opts) {
+  const R = Sim.run(opts), tt = {};
+  for (const [t, i, k] of R.buys) if (k.startsWith('tool_' + R.bots[i].name.slice(-1))) (tt[i] = tt[i] || []).push(Math.round(t / 60));
+  return { end: R.end && Math.round(R.end / 60), reserveLeft: Host.save.reserve, rings: Object.fromEntries(Object.entries(R.ringT).map(([k, v]) => [k, Math.round(v / 60)])),
+    bots: R.bots.map((b, i) => ({ n: b.name, lvl: b.lvl, tools: [b.tools.a, b.tools.p, b.tools.s, b.tools.c].join(''), life: fmt(b.life), sold: b.sold, ph: b.ph.map(p => p.map(Math.round).join('/')).join(' | '), carts: b.cartN, drills: b.drillN, stuckMax: b.stuckMax, specTiersAtMin: (tt[i] || []).join(',') })),
+    soldBy: [60, 120, 180, 240, 300, 360, 420].map(m => { const r = R.reserve.find(r => r[0] >= m * 60); return r ? m + 'm:' + (BAL.reserve - r[1]) : ''; }).join(' ') };
+}
+</script>

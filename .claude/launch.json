@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [ { "name": "minecremental", "runtimeExecutable": "powershell", "runtimeArgs": ["-NoProfile", "-Command", "$Root=(Get-Location).Path; $Port=8766; Invoke-Expression ((Get-Content -Raw tools/serve.ps1) -replace '^param\\([^)]*\\)', '')"], "port": 8766 } ] }
