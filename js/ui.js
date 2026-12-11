@@ -42,9 +42,7 @@ const UI = {
   hud(dt) {
     if (!Me.C) return;
     const r = ringAt(Math.floor(Me.x), Math.floor(Me.z), World.seed);
-    const st = skillStats(Me.C.skills), cd = 90 * Math.max(0.2, 1 - (st.recall || 0));
-    const rec = Me.C ? Math.max(0, Me.C.recallAt + cd - this.hostTime()) : 0;
-    $('where').innerHTML = RINGS[r.ring].name + ' · ' + Math.floor(Me.x) + ', ' + Math.floor(Me.y) + ', ' + Math.floor(Me.z) + ' · ' + Math.round(r.d) + 'm from home' + (rec > 0 ? ' · Recall ' + Math.ceil(rec) + 's' : ' · R: recall');
+    $('where').innerHTML = RINGS[r.ring].name + ' · ' + Math.floor(Me.x) + ', ' + Math.floor(Me.y) + ', ' + Math.floor(Me.z) + ' · ' + Math.round(r.d) + 'm from home';
     const res = Math.max(0, Client.reserve), f = res / BAL.reserve;
     $('reserve').innerHTML = '<div class="rlabel">WORLD RESERVE</div><div class="rnum">' + res.toLocaleString('en-US') + '</div><div class="rbar"><b style="width:' + (f * 100) + '%"></b></div>';
     $('event').innerHTML = Client.event ? '🎉 ' + Client.event.name + ' — ' + Client.event.desc : '';
@@ -188,7 +186,6 @@ const UI = {
   },
   p_ways() {
     let h = '<h2>🌀 Waystones</h2><div class="tip">Teleport to any waystone the team has placed. Buy them in the shop.</div><div class="grid">';
-    h += '<div class="card"><div><b>Home</b><br><small>The Trader</small></div><button class="buy" data-act=\'{"t":"recall"}\'>Recall (R)</button></div>';
     Client.ways.forEach((w, i) => { h += '<div class="card"><div><b>' + esc(w.name) + '</b><br><small>by ' + esc(w.owner) + ' · ' + w.x + ', ' + w.z + '</small></div><button class="buy" data-act=\'{"t":"way","i":' + i + '}\'>Teleport</button></div>'; });
     return h + '</div>';
   },
@@ -199,7 +196,7 @@ const UI = {
       '<p>The world is made of <b>rings</b>. Between rings stand walls up to the sky that only one tool line can cut: Thornwood (Axe), Compacted Dune (Shovel), Basalt (Pickaxe), Crystal Thicket (Chisel)… Each player should specialise. Once someone cuts a tunnel, everyone can walk through.</p>' +
       '<p><b>World Reserve:</b> the world only holds so many blocks. Every block anyone sells counts down. When it reaches zero… well. There\'s also a red beam at the far edge of the world.</p>' +
       '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Lifts carry carts vertically. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
-      '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · R recall home · V sell remotely (skill) · T / Enter chat · H help · Esc close</p>' +
+      '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close</p>' +
       '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold), market prices that drift…</p></div>';
   },
 
@@ -208,7 +205,7 @@ const UI = {
     document.addEventListener('click', e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       const m = JSON.parse(a.dataset.act); Net.send(m); Sfx.click();
-      if (m.t === 'way' || m.t === 'recall') this.close();
+      if (m.t === 'way') this.close();
     });
     $('panelX').onclick = () => this.close();
     const chat = $('chatIn');

@@ -151,6 +151,8 @@ blk(88, 'amber', 'Amber Vein', 'c', 1, 0.8, 7, 'amber');
 const NBLOCK = BLOCKS.length;
 // blocks that are machines/items (go to "items" in the bag rather than being sold)
 const ITEM_BLOCKS = new Set([B.rail, B.lift, B.tnt, B.drill, B.waystone]);
+// blocks whose mining puts something in the bag (so they can't be mined with a full bag)
+function needsBagSpace(bid) { return !(ITEM_BLOCKS.has(bid) || bid === B.treasure || bid === B.meteor || bid === B.heart || (bid >= B.seal_a && bid <= B.seal_c)); }
 // Mining-ring scaling for meteors / treasure (their value scales with the ring they're found in)
 const SCALED_VALUE = new Set([B.treasure, B.meteor]);
 
@@ -207,7 +209,6 @@ const BAL = {
   drillBase: 1500, drillGrowth: 2.8, drillRate: 0.25, drillRateG: 1.2, drillRateCost: 800, drillRateCostG: 2.1,
   tntBase: 12, tntGrowth: 2.6, tntRadius: 2.2,
   waystoneBase: 250, waystoneGrowth: 2.2,
-  recallCost: 60,
   market: { drop: 0.0025, floor: 0.45, recover: 0.012 },  // each sold unit lowers that block's price by 0.25% of base (to 45%); recovers 1.2%/s
   combo: { window: 4, perPlayer: 0.15 },                // other players mining within 4s → +15% each
   saveEvery: 10,
@@ -320,7 +321,7 @@ sk('e6', 'Surveyor', 1, -6, 1, 5, { salvage: 0.6 }, ['e4'], 'KEYSTONE: TNT salva
 sk('x1', 'Sprint', 0, 2, 5, 1, { walk: 0.08 }, ['root'], '+8% move speed.');
 sk('x2', 'Spring Legs', -1, 3, 2, 1, { jump: 0.2 }, ['x1'], 'Jump higher.');
 sk('x3', 'Cartographer', 1, 3, 2, 1, { map: 1 }, ['x1'], 'Bigger minimap (M) and marks other players.');
-sk('x4', 'Homing Pigeon', 0, 4, 2, 2, { recall: 0.4 }, ['x2', 'x3'], 'Recall (R) cooldown -40% per level.');
+sk('x4', 'Pack Mule', 0, 4, 2, 2, { bag: 0.15 }, ['x2', 'x3'], '+15% bag capacity per level.');
 sk('x5', 'Waywalker', 0, 5, 1, 3, { wayDisc: 0.5 }, ['x4'], 'Waystones cost half.');
 // --- Co-op (diagonals inside)
 sk('t1', 'Rally Cry', -1, -1, 3, 1, { combo: 0.1 }, ['root'], 'Team combo: +10% extra per teammate mining near-simultaneously.');

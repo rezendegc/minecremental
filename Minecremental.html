@@ -145,7 +145,7 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
     <div id="toasts"></div>
     <div id="banner"></div>
     <div id="net"></div><div id="fps"></div>
-    <div id="keys">B shop · K skills · L ledger · C codex · M map · F waystones · R recall · H help</div>
+    <div id="keys">B shop · K skills · L ledger · C codex · M map · F waystones · H help</div>
   </div>
   <div id="pause"><div>Click to play<small>WASD + mouse · H for help</small></div></div>
   <div id="panel"><button id="panelX">✕</button><div id="panelBody"></div></div>
@@ -305,6 +305,8 @@ blk(88, 'amber', 'Amber Vein', 'c', 1, 0.8, 7, 'amber');
 const NBLOCK = BLOCKS.length;
 // blocks that are machines/items (go to "items" in the bag rather than being sold)
 const ITEM_BLOCKS = new Set([B.rail, B.lift, B.tnt, B.drill, B.waystone]);
+// blocks whose mining puts something in the bag (so they can't be mined with a full bag)
+function needsBagSpace(bid) { return !(ITEM_BLOCKS.has(bid) || bid === B.treasure || bid === B.meteor || bid === B.heart || (bid >= B.seal_a && bid <= B.seal_c)); }
 // Mining-ring scaling for meteors / treasure (their value scales with the ring they're found in)
 const SCALED_VALUE = new Set([B.treasure, B.meteor]);
 
@@ -361,7 +363,6 @@ const BAL = {
   drillBase: 1500, drillGrowth: 2.8, drillRate: 0.25, drillRateG: 1.2, drillRateCost: 800, drillRateCostG: 2.1,
   tntBase: 12, tntGrowth: 2.6, tntRadius: 2.2,
   waystoneBase: 250, waystoneGrowth: 2.2,
-  recallCost: 60,
   market: { drop: 0.0025, floor: 0.45, recover: 0.012 },  // each sold unit lowers that block's price by 0.25% of base (to 45%); recovers 1.2%/s
   combo: { window: 4, perPlayer: 0.15 },                // other players mining within 4s → +15% each
   saveEvery: 10,
@@ -474,7 +475,7 @@ sk('e6', 'Surveyor', 1, -6, 1, 5, { salvage: 0.6 }, ['e4'], 'KEYSTONE: TNT salva
 sk('x1', 'Sprint', 0, 2, 5, 1, { walk: 0.08 }, ['root'], '+8% move speed.');
 sk('x2', 'Spring Legs', -1, 3, 2, 1, { jump: 0.2 }, ['x1'], 'Jump higher.');
 sk('x3', 'Cartographer', 1, 3, 2, 1, { map: 1 }, ['x1'], 'Bigger minimap (M) and marks other players.');
-sk('x4', 'Homing Pigeon', 0, 4, 2, 2, { recall: 0.4 }, ['x2', 'x3'], 'Recall (R) cooldown -40% per level.');
+sk('x4', 'Pack Mule', 0, 4, 2, 2, { bag: 0.15 }, ['x2', 'x3'], '+15% bag capacity per level.');
 sk('x5', 'Waywalker', 0, 5, 1, 3, { wayDisc: 0.5 }, ['x4'], 'Waystones cost half.');
 // --- Co-op (diagonals inside)
 sk('t1', 'Rally Cry', -1, -1, 3, 1, { combo: 0.1 }, ['root'], 'Team combo: +10% extra per teammate mining near-simultaneously.');
@@ -1402,7 +1403,7 @@ function newChar(name) {
   return {
     name, gold: 0, life: 0, tools: { a: 0, p: 0, s: 0, c: 0 }, sharp: { a: 0, p: 0, s: 0, c: 0 }, sharpT: { a: 0, p: 0, s: 0, c: 0 }, bagN: 0, bag: {}, items: {},
     skills: {}, rings: 1, codex: {}, codexN: 0, pos: null, cartN: 0, cartSpdL: 0, cartCapL: 0, drillN: 0, drillL: 0, wayN: 0,
-    mined: 0, played: 0, recallAt: -999, sold: {}, soldN: 0, soldGold: 0,
+    mined: 0, played: 0, sold: {}, soldN: 0, soldGold: 0,
   };
 }
 function migrateSave(s) {
@@ -1475,7 +1476,6 @@ const Host = {
       case 'cartGo': return this.cartGo(P, m.id | 0);
       case 'cartTake': return this.cartTake(P, m.id | 0);
       case 'drillTake': return this.drillTake(P, m.id | 0);
-      case 'recall': return this.recall(P);
       case 'way': return this.way(P, m.i | 0);
       case 'gift': return this.gift(P, m);
       case 'ledger': return this.send(pid, { t: 'ledger', l: Object.values(this.save.chars).map(c => [c.name, c.soldN, Math.round(c.soldGold), c.sold, Math.round(c.life)]), r: this.save.reserve });
@@ -1524,6 +1524,7 @@ const Host = {
     const C = P.C, bid = World.get(x, y, z);
     if (!bid || !this.reach(P, x, y, z, 8)) return this.fix(P, x, y, z);
     if (this.mineTimeFor(C, bid) === Infinity) return this.fix(P, x, y, z);
+    if (needsBagSpace(bid) && this.bagUsed(C) >= this.bagMax(C)) { this.tell(P, 'Bag full! Sell at the Trader.', '#f88'); return this.fix(P, x, y, z); }
     const st = this.stats(C), b = BLOCKS[bid];
     if (bid === B.heart) return this.theEnd(P);
     this.breakBlock(P, x, y, z, bid, st, true);
@@ -1541,11 +1542,13 @@ const Host = {
       for (const [dx, dz] of r) if (World.get(x + dx, y, z + dz) === bid) extra.push([x + dx, y, z + dz]);
       if (st.scoop >= 3) for (const [dx, dz] of [[0, 0], ...r]) if (World.get(x + dx, y - 1, z + dz) === bid) extra.push([x + dx, y - 1, z + dz]);
     }
-    for (const [X, Y, Z] of extra) this.breakBlock(P, X, Y, Z, World.get(X, Y, Z), st, false);
+    // chain effects stop when the bag is full (no block is ever destroyed for nothing)
+    let nx = 0;
+    for (const [X, Y, Z] of extra) { const id = World.get(X, Y, Z); if (needsBagSpace(id) && this.bagUsed(C) >= this.bagMax(C)) break; this.breakBlock(P, X, Y, Z, id, st, false); nx++; }
     // team combo: teammates who mined in the last few seconds
     let mates = 0; for (const [pid, t] of this.S.lastMine) if (pid !== P.pid && now - t < BAL.combo.window && this.S.players.has(pid)) mates++;
-    if (mates) { const bonus = this.blockValue(C, bid, st) * mates * (BAL.combo.perPlayer + (st.combo || 0)) * (1 + extra.length); this.gainGold(P, bonus); P.combo = mates; }
-    C.mined += 1 + extra.length; P.meDirty = true;
+    if (mates) { const bonus = this.blockValue(C, bid, st) * mates * (BAL.combo.perPlayer + (st.combo || 0)) * (1 + nx); this.gainGold(P, bonus); P.combo = mates; }
+    C.mined += 1 + nx; P.meDirty = true;
   },
   breakBlock(P, x, y, z, bid, st, main) {
     const C = P.C, b = BLOCKS[bid];
@@ -1573,7 +1576,7 @@ const Host = {
     if ((bid === B.geode || b.glow && b.tool === 'c') && st.geode) n += st.geode;
     if (b.tool === 's' && Math.random() < (st.sift || 0)) this.gainGold(P, this.blockValue(C, bid, st) * 10);
     const got = this.addBag(C, bid, n);
-    if (got === 0 && main) this.tell(P, 'Bag full! Sell at the Trader (or press R to recall home).', '#f88');
+    if (got === 0 && main) this.tell(P, 'Bag full! Sell at the Trader.', '#f88');
     // golden blocks and flawless cuts pay instantly
     const gch = BAL.goldenChance * (1 + (st.golden || 0)) * (b.tool === 's' && st.treasure ? 1 + st.treasure * 0.5 : 1);
     if (Math.random() < gch) { const v = this.blockValue(C, bid, st) * BAL.goldenMul; this.gainGold(P, v); this.fx({ k: 'gold', x, y, z, n: P.num, v }); this.log('✨ ' + P.name + ' found a GOLDEN ' + b.name + '! +' + fmt(v) + 'g', '#ffd700'); }
@@ -1606,7 +1609,7 @@ const Host = {
   sell(P, remote) {
     const C = P.C, st = this.stats(C);
     const near = Math.hypot(P.x - TRADER.x - 0.5, P.z - TRADER.z - 0.5) < 9 && Math.abs(P.y - TRADER.y) < 6;
-    if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell (R recalls home).', '#fb8');
+    if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell.', '#fb8');
     const mul = near ? 1 : st.remote;
     let total = 0, n = 0;
     for (const k in C.bag) {
@@ -1700,12 +1703,6 @@ const Host = {
     const Q = [...this.S.players.values()].find(q => q.num === (m.n | 0)); const g = Math.floor(+m.g || 0);
     if (!Q || Q === P || g <= 0 || g > P.C.gold) return;
     P.C.gold -= g; Q.C.gold += g; P.meDirty = Q.meDirty = true; this.log('🎁 ' + P.name + ' gave ' + fmt(g) + ' gold to ' + Q.name + '.', '#fd8');
-  },
-  recall(P) {
-    const st = this.stats(P.C), cd = 90 * Math.max(0.2, 1 - (st.recall || 0));
-    const left = P.C.recallAt + cd - this.S.time;
-    if (left > 0) return this.tell(P, 'Recall ready in ' + Math.ceil(left) + 's.', '#fb8');
-    P.C.recallAt = this.S.time; P.meDirty = true; this.tp(P, SPAWN.x, SPAWN.y, SPAWN.z);
   },
   way(P, i) { const w = this.save.ways[i]; if (!w) return; this.tp(P, w.x + 0.5, w.y + 1, w.z + 0.5); },
   tp(P, x, y, z) { P.x = x; P.y = y; P.z = z; this.send(P.pid, { t: 'tp', p: [x, y, z] }); },
@@ -2494,10 +2491,13 @@ function interactStep(dt) {
   else if (hit.id === B.rail) { const c = [...R.carts.values()].find(c => !c.dir && c.home[0] === hit.x && c.home[1] === hit.y && c.home[2] === hit.z); h = c ? 'Cart (' + c.owner + ', ' + (c.n || 0) + ' blocks) — right-click: load & send · shift+right-click: pick up' : 'Rail — right-click with a cart to place it'; }
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
   else if (b.value) h += ' · ' + fmt(b.value) + 'g';
-  UI.hint(h, t === Infinity && b.tool !== 'x');
+  // a full bag stops mining (anything that would go in the bag)
+  const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
+  if (full) h = 'Bag full — sell at the Trader (or load a cart)';
+  UI.hint(h, (t === Infinity && b.tool !== 'x') || full);
   const key = hit.x + ',' + hit.y + ',' + hit.z;
   if (Me.mouse.l && hit.id === B.tnt) { Me.mouse.l = false; Net.send({ t: 'ignite', x: hit.x, y: hit.y, z: hit.z }); return; }
-  if (Me.mouse.l && t < Infinity) {
+  if (Me.mouse.l && t < Infinity && !full) {
     if (Me.mineKey !== key) { Me.mineKey = key; Me.mineProg = 0; }
     Me.mineProg += dt / t;
     Me.digSfx = (Me.digSfx || 0) - dt; if (Me.digSfx <= 0) { Me.digSfx = 0.22; Sfx.dig(b.tool, 0.25); }
@@ -2579,9 +2579,7 @@ const UI = {
   hud(dt) {
     if (!Me.C) return;
     const r = ringAt(Math.floor(Me.x), Math.floor(Me.z), World.seed);
-    const st = skillStats(Me.C.skills), cd = 90 * Math.max(0.2, 1 - (st.recall || 0));
-    const rec = Me.C ? Math.max(0, Me.C.recallAt + cd - this.hostTime()) : 0;
-    $('where').innerHTML = RINGS[r.ring].name + ' · ' + Math.floor(Me.x) + ', ' + Math.floor(Me.y) + ', ' + Math.floor(Me.z) + ' · ' + Math.round(r.d) + 'm from home' + (rec > 0 ? ' · Recall ' + Math.ceil(rec) + 's' : ' · R: recall');
+    $('where').innerHTML = RINGS[r.ring].name + ' · ' + Math.floor(Me.x) + ', ' + Math.floor(Me.y) + ', ' + Math.floor(Me.z) + ' · ' + Math.round(r.d) + 'm from home';
     const res = Math.max(0, Client.reserve), f = res / BAL.reserve;
     $('reserve').innerHTML = '<div class="rlabel">WORLD RESERVE</div><div class="rnum">' + res.toLocaleString('en-US') + '</div><div class="rbar"><b style="width:' + (f * 100) + '%"></b></div>';
     $('event').innerHTML = Client.event ? '🎉 ' + Client.event.name + ' — ' + Client.event.desc : '';
@@ -2725,7 +2723,6 @@ const UI = {
   },
   p_ways() {
     let h = '<h2>🌀 Waystones</h2><div class="tip">Teleport to any waystone the team has placed. Buy them in the shop.</div><div class="grid">';
-    h += '<div class="card"><div><b>Home</b><br><small>The Trader</small></div><button class="buy" data-act=\'{"t":"recall"}\'>Recall (R)</button></div>';
     Client.ways.forEach((w, i) => { h += '<div class="card"><div><b>' + esc(w.name) + '</b><br><small>by ' + esc(w.owner) + ' · ' + w.x + ', ' + w.z + '</small></div><button class="buy" data-act=\'{"t":"way","i":' + i + '}\'>Teleport</button></div>'; });
     return h + '</div>';
   },
@@ -2736,7 +2733,7 @@ const UI = {
       '<p>The world is made of <b>rings</b>. Between rings stand walls up to the sky that only one tool line can cut: Thornwood (Axe), Compacted Dune (Shovel), Basalt (Pickaxe), Crystal Thicket (Chisel)… Each player should specialise. Once someone cuts a tunnel, everyone can walk through.</p>' +
       '<p><b>World Reserve:</b> the world only holds so many blocks. Every block anyone sells counts down. When it reaches zero… well. There\'s also a red beam at the far edge of the world.</p>' +
       '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Lifts carry carts vertically. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
-      '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · R recall home · V sell remotely (skill) · T / Enter chat · H help · Esc close</p>' +
+      '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close</p>' +
       '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold), market prices that drift…</p></div>';
   },
 
@@ -2745,7 +2742,7 @@ const UI = {
     document.addEventListener('click', e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       const m = JSON.parse(a.dataset.act); Net.send(m); Sfx.click();
-      if (m.t === 'way' || m.t === 'recall') this.close();
+      if (m.t === 'way') this.close();
     });
     $('panelX').onclick = () => this.close();
     const chat = $('chatIn');
@@ -2970,7 +2967,6 @@ const Main = {
       const P = { KeyB: 'shop', KeyK: 'skills', KeyL: 'ledger', KeyM: 'map', KeyF: 'ways', KeyH: 'help', KeyC: 'codex' }[k];
       if (P) { UI.open(P); e.preventDefault(); }
       if (k === 'Escape' && UI.panel) UI.close();
-      if (k === 'KeyR') Net.send({ t: 'recall' });
       if (k === 'KeyV') Net.send({ t: 'sell', remote: 1 });
       if (k === 'KeyT' || k === 'Enter') { e.preventDefault(); document.exitPointerLock && document.exitPointerLock(); $('chatIn').focus(); }
       if (k === 'Tab') e.preventDefault();

@@ -82,11 +82,11 @@ const Sim = {
     if (!b.site || S.t - (b.siteAt || 0) > 300) { b.siteAt = S.t; this.pickSite(b); return; }
     const used = Host.bagUsed(C), cap = Host.bagMax(C);
     if (used >= cap) return this.sellTrip(b);
-    // sell early (like a player would) when recall is ready and the bag can pay for the next goal or a cheaper upgrade
-    if (used > 8 && S.t - (b.lastSellCheck || 0) > 15) {
+    // sell early (like a player would) when the bag is half full and can pay for the next goal or a cheaper upgrade
+    if (used > 8 && used >= cap * 0.5 && S.t - (b.lastSellCheck || 0) > 15) {
       b.lastSellCheck = S.t;
-      const st = Host.stats(C), cd = 90 * Math.max(0.2, 1 - (st.recall || 0));
-      if (S.t - C.recallAt >= cd) {
+      const st = Host.stats(C);
+      {
         let bv = 0; for (const k in C.bag) if (BLOCKS[k].value) bv += Host.blockValue(C, +k, st) * C.bag[k];
         const goal = Host.price(C, 'tool', b.spec), cheap = Math.min(Host.price(C, 'sharp', b.spec), Host.price(C, 'bag'));
         if (C.gold + bv >= goal || (C.gold < cheap && C.gold + bv >= cheap)) return this.sellTrip(b);
@@ -108,9 +108,7 @@ const Sim = {
     // drop non-sellables (building blocks) to make room
     for (const k in C.bag) if (!BLOCKS[k].value) delete C.bag[k];
     const spd = BAL.walk * (1 + (Host.stats(C).walk || 0));
-    let go = d / spd;
-    const st = Host.stats(C), cd = 90 * Math.max(0.2, 1 - (st.recall || 0));
-    if (S.t - C.recallAt >= cd) { C.recallAt = Host.S.time; go = 2; }
+    const go = d / spd;
     P.x = 0.5; P.y = 26; P.z = 0.5; Host.act(P.pid, { t: 'sell' });
     const back = b.ways[b.site.r] ? 3 : d / spd;
     b.busy = S.t + go + back + 4;

@@ -22,7 +22,7 @@
 | World Reserve | **750,000 blocks sold** | Tuned with the simulator (below). |
 
 ## Simulator (`sim.html`, `js/sim.js`)
-- It runs the real `Host` headless. Bots mine the real generated world column by column, walk home on a timer (or use recall and waystones), and sell.
+- It runs the real `Host` headless. Bots mine the real generated world column by column, walk home when the bag is full (or half full and the gold buys the next goal), and sell. There is no recall: walking home is part of the cost.
 - Bots sell early when the bag can pay for something, the way players do.
 - Bots shop for the next tier of their own line. Meanwhile they buy side upgrades costing ≤4 minutes of income and ≤12% of the goal.
 - They also lay carts and drills and learn skills.
@@ -33,17 +33,17 @@
   - The reserve curve, plus the time each ring and tool tier is first reached.
 - Open `sim.html` and press Run, or call `simSummary({hours, bots, seed, apm})` in the console. `apm` < 1 simulates slower humans.
 
-## Current results (2026-12-11, reserve 750K, 4 bots, one per line)
+## Current results (2026-12-11, reserve 750K, 4 bots, one per line, no recall)
 
-| Run | Reserve empty | Rings 4 / 6 / 8 reached | stuckMax per bot (s) | Early gaps med / p95 / max (s) |
-|---|---|---|---|---|
-| full speed, seed 12345 | 4h52m | 101 / 142 / 187 min | 179, 48, 94, 50 | 0 / 135–172 / 284–580 |
-| 75% speed (humans) | 5h38m | 97 / 198 / 234 min | 71, 119, 94, 109 | 0–8 / 143–199 / 229–515 |
-| 60% speed (slow) | 7h41m | 168 / 322 / 362 min | 93, 98, 110, 160 | |
-| seed 4242 | 4h52m | 91 / 156 / 188 min | 68, 52, 55, 102 | |
-| seed 99, 75% | 5h22m | 132 / 182 / 223 min | 97, 57, 103, 167 | |
-| solo (1 bot) | ~12h24m | | 182 | |
+| Run | Reserve empty | stuckMax per bot (s) |
+|---|---|---|
+| full speed, seed 12345 | 5h49m | 98, 42, 101, 130 |
+| 75% speed (humans), seed 12345 | 5h19m | 150, 103, 54, 139 |
+| full speed, seed 4242 | 5h14m | 88, 60, 60, 168 |
+| 75% speed, seed 99 | 5h38m | 88, 78, 124, 85 |
 
+- Run-to-run noise is about ±30 min (bots use Math.random for drops and events), so 75% speed can finish before full speed.
+- Before recall was removed: full speed 4h52m, 75% 5h22m–5h38m, 60% 7h41m, solo ~12h24m. Expect solo and slow groups to take somewhat longer now.
 - Mid-game p95 gaps sit around 230–360 s. The occasional long max gap is the bot choosing to save for a tier while sharpening is still affordable, so it isn't true stuck time.
 - **Duo** runs currently stall in the bot model: its barrier-duty logic is too simple. This doesn't mean the game blocks two players. Improving that bot is a good next step.
 
@@ -56,3 +56,4 @@
    - Lowered some signature tiers, added buried logs in every ring, and made forests denser.
 4. Bot artifacts fixed: re-digging the same site, over-sharpening, and selling only on a full 300-slot bag.
 5. Tool growth swept over 4.2 → 5.0 → 5.5 → 7.0. At 7.0 progression spreads to about 3.5 h and the reserve to about 5 h.
+6. Recall removed and mining blocked on a full bag (no block is lost to a full bag). Bots now sell early only when the bag is at least half full. Reserve end moved from ~4h52m to ~5h15m–5h50m at full speed; reserve kept at 750K. A 450K reserve test was not shorter (within noise), so the reserve isn't the lever here.

@@ -11,7 +11,7 @@ function newChar(name) {
   return {
     name, gold: 0, life: 0, tools: { a: 0, p: 0, s: 0, c: 0 }, sharp: { a: 0, p: 0, s: 0, c: 0 }, sharpT: { a: 0, p: 0, s: 0, c: 0 }, bagN: 0, bag: {}, items: {},
     skills: {}, rings: 1, codex: {}, codexN: 0, pos: null, cartN: 0, cartSpdL: 0, cartCapL: 0, drillN: 0, drillL: 0, wayN: 0,
-    mined: 0, played: 0, recallAt: -999, sold: {}, soldN: 0, soldGold: 0,
+    mined: 0, played: 0, sold: {}, soldN: 0, soldGold: 0,
   };
 }
 function migrateSave(s) {
@@ -84,7 +84,6 @@ const Host = {
       case 'cartGo': return this.cartGo(P, m.id | 0);
       case 'cartTake': return this.cartTake(P, m.id | 0);
       case 'drillTake': return this.drillTake(P, m.id | 0);
-      case 'recall': return this.recall(P);
       case 'way': return this.way(P, m.i | 0);
       case 'gift': return this.gift(P, m);
       case 'ledger': return this.send(pid, { t: 'ledger', l: Object.values(this.save.chars).map(c => [c.name, c.soldN, Math.round(c.soldGold), c.sold, Math.round(c.life)]), r: this.save.reserve });
@@ -133,6 +132,7 @@ const Host = {
     const C = P.C, bid = World.get(x, y, z);
     if (!bid || !this.reach(P, x, y, z, 8)) return this.fix(P, x, y, z);
     if (this.mineTimeFor(C, bid) === Infinity) return this.fix(P, x, y, z);
+    if (needsBagSpace(bid) && this.bagUsed(C) >= this.bagMax(C)) { this.tell(P, 'Bag full! Sell at the Trader.', '#f88'); return this.fix(P, x, y, z); }
     const st = this.stats(C), b = BLOCKS[bid];
     if (bid === B.heart) return this.theEnd(P);
     this.breakBlock(P, x, y, z, bid, st, true);
@@ -150,11 +150,13 @@ const Host = {
       for (const [dx, dz] of r) if (World.get(x + dx, y, z + dz) === bid) extra.push([x + dx, y, z + dz]);
       if (st.scoop >= 3) for (const [dx, dz] of [[0, 0], ...r]) if (World.get(x + dx, y - 1, z + dz) === bid) extra.push([x + dx, y - 1, z + dz]);
     }
-    for (const [X, Y, Z] of extra) this.breakBlock(P, X, Y, Z, World.get(X, Y, Z), st, false);
+    // chain effects stop when the bag is full (no block is ever destroyed for nothing)
+    let nx = 0;
+    for (const [X, Y, Z] of extra) { const id = World.get(X, Y, Z); if (needsBagSpace(id) && this.bagUsed(C) >= this.bagMax(C)) break; this.breakBlock(P, X, Y, Z, id, st, false); nx++; }
     // team combo: teammates who mined in the last few seconds
     let mates = 0; for (const [pid, t] of this.S.lastMine) if (pid !== P.pid && now - t < BAL.combo.window && this.S.players.has(pid)) mates++;
-    if (mates) { const bonus = this.blockValue(C, bid, st) * mates * (BAL.combo.perPlayer + (st.combo || 0)) * (1 + extra.length); this.gainGold(P, bonus); P.combo = mates; }
-    C.mined += 1 + extra.length; P.meDirty = true;
+    if (mates) { const bonus = this.blockValue(C, bid, st) * mates * (BAL.combo.perPlayer + (st.combo || 0)) * (1 + nx); this.gainGold(P, bonus); P.combo = mates; }
+    C.mined += 1 + nx; P.meDirty = true;
   },
   breakBlock(P, x, y, z, bid, st, main) {
     const C = P.C, b = BLOCKS[bid];
@@ -182,7 +184,7 @@ const Host = {
     if ((bid === B.geode || b.glow && b.tool === 'c') && st.geode) n += st.geode;
     if (b.tool === 's' && Math.random() < (st.sift || 0)) this.gainGold(P, this.blockValue(C, bid, st) * 10);
     const got = this.addBag(C, bid, n);
-    if (got === 0 && main) this.tell(P, 'Bag full! Sell at the Trader (or press R to recall home).', '#f88');
+    if (got === 0 && main) this.tell(P, 'Bag full! Sell at the Trader.', '#f88');
     // golden blocks and flawless cuts pay instantly
     const gch = BAL.goldenChance * (1 + (st.golden || 0)) * (b.tool === 's' && st.treasure ? 1 + st.treasure * 0.5 : 1);
     if (Math.random() < gch) { const v = this.blockValue(C, bid, st) * BAL.goldenMul; this.gainGold(P, v); this.fx({ k: 'gold', x, y, z, n: P.num, v }); this.log('✨ ' + P.name + ' found a GOLDEN ' + b.name + '! +' + fmt(v) + 'g', '#ffd700'); }
@@ -215,7 +217,7 @@ const Host = {
   sell(P, remote) {
     const C = P.C, st = this.stats(C);
     const near = Math.hypot(P.x - TRADER.x - 0.5, P.z - TRADER.z - 0.5) < 9 && Math.abs(P.y - TRADER.y) < 6;
-    if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell (R recalls home).', '#fb8');
+    if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell.', '#fb8');
     const mul = near ? 1 : st.remote;
     let total = 0, n = 0;
     for (const k in C.bag) {
@@ -309,12 +311,6 @@ const Host = {
     const Q = [...this.S.players.values()].find(q => q.num === (m.n | 0)); const g = Math.floor(+m.g || 0);
     if (!Q || Q === P || g <= 0 || g > P.C.gold) return;
     P.C.gold -= g; Q.C.gold += g; P.meDirty = Q.meDirty = true; this.log('🎁 ' + P.name + ' gave ' + fmt(g) + ' gold to ' + Q.name + '.', '#fd8');
-  },
-  recall(P) {
-    const st = this.stats(P.C), cd = 90 * Math.max(0.2, 1 - (st.recall || 0));
-    const left = P.C.recallAt + cd - this.S.time;
-    if (left > 0) return this.tell(P, 'Recall ready in ' + Math.ceil(left) + 's.', '#fb8');
-    P.C.recallAt = this.S.time; P.meDirty = true; this.tp(P, SPAWN.x, SPAWN.y, SPAWN.z);
   },
   way(P, i) { const w = this.save.ways[i]; if (!w) return; this.tp(P, w.x + 0.5, w.y + 1, w.z + 0.5); },
   tp(P, x, y, z) { P.x = x; P.y = y; P.z = z; this.send(P.pid, { t: 'tp', p: [x, y, z] }); },

@@ -61,7 +61,6 @@ const Main = {
       const P = { KeyB: 'shop', KeyK: 'skills', KeyL: 'ledger', KeyM: 'map', KeyF: 'ways', KeyH: 'help', KeyC: 'codex' }[k];
       if (P) { UI.open(P); e.preventDefault(); }
       if (k === 'Escape' && UI.panel) UI.close();
-      if (k === 'KeyR') Net.send({ t: 'recall' });
       if (k === 'KeyV') Net.send({ t: 'sell', remote: 1 });
       if (k === 'KeyT' || k === 'Enter') { e.preventDefault(); document.exitPointerLock && document.exitPointerLock(); $('chatIn').focus(); }
       if (k === 'Tab') e.preventDefault();

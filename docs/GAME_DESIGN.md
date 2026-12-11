@@ -79,7 +79,7 @@ Gold Rush (sales x2, 60 s), Meteor Shower (30 s, meteorites near players), Minin
 | Auto-Drill | machine placed on top of a mineable block; yields `0.25 * 1.2^drillLevels * (1+drill skill) / max(0.5, hard)` blocks/s of the block under it. Output goes to an idle adjacent cart (within 1 block) else an internal 64-block hopper (right-click to collect, `drillTake`). Breaking the drill returns the item |
 | TNT | sold in 3-packs (`tntPrice(maxTier)*3`, grows with best tool tier). Left-click to light: 2.5 s fuse. Radius `2.2 + tntR`. Breaks blocks up to your best tier (+2 with Demolitionist). Never breaks barriers, unbreakables, items, rails. Each block salvaged into your bag with chance `0.4 + salvage` (bag full -> half its value as gold). Chain Reaction ignites neighbours |
 | Waystones | Item placed anywhere; auto-named "<Ring> #n". F opens list; selecting teleports (`way` intent). Cost `250 * 2.2^owned`, halved by Waywalker. Breaking returns the item and removes the waystone |
-| Recall | R: teleport to spawn, 90 s cooldown (Homing Pigeon -40%/lvl, min x0.2) |
+| Full bag | You can't mine anything that would go in the bag while it's full (hint under the crosshair). Chain effects (timber, vein, scoop, tunnel) stop when it fills. No block is ever destroyed for nothing. There is no recall: walk home, use a cart, or sell remotely with Pocket Merchant |
 | Items | Rails, lifts, TNT, drills, waystones and the cart (pseudo id `CART_ITEM = 200`) are "items" (`C.items`), not bag blocks. Build blocks (planks, cobble, glass, lantern) have value 0 and stay in the bag |
 | Build limit | no placing above `BUILD_MAX = 56`; reach 8 blocks |
 
@@ -96,7 +96,7 @@ Gold Rush (sales x2, 60 s), Meteor Shower (30 s, meteorites near players), Minin
 | Merchant | Haggler, Pocket Space, Coupon Clipper, Market Sense, Pocket Merchant (V remote sell 60%), HOARDER / TYCOON (m6/m7), Golden Touch |
 | Logistics | Rail Baron, Deep Wagons, Auto-Dispatch, Drill Tuning, EXPRESS LINE / FREIGHT LINE (l5/l6), Overclock |
 | Explosives | Blasting Cap, Cheap Powder, Salvage, Chain Reaction, DEMOLITIONIST / SURVEYOR (e5/e6) |
-| Explorer | Sprint, Spring Legs, Cartographer (map), Homing Pigeon, Waywalker |
+| Explorer | Sprint, Spring Legs, Cartographer (map), Pack Mule (+15% bag/lvl), Waywalker |
 | Co-op | Rally Cry (combo), Tithe, Specialist's Pride, Jack of All Trades |
 
 Skill effects are summed into a `stats` object (`skillStats`); the host uses it for rules, the client for movement/mining prediction.

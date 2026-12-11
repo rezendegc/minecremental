@@ -151,10 +151,13 @@ function interactStep(dt) {
   else if (hit.id === B.rail) { const c = [...R.carts.values()].find(c => !c.dir && c.home[0] === hit.x && c.home[1] === hit.y && c.home[2] === hit.z); h = c ? 'Cart (' + c.owner + ', ' + (c.n || 0) + ' blocks) — right-click: load & send · shift+right-click: pick up' : 'Rail — right-click with a cart to place it'; }
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
   else if (b.value) h += ' · ' + fmt(b.value) + 'g';
-  UI.hint(h, t === Infinity && b.tool !== 'x');
+  // a full bag stops mining (anything that would go in the bag)
+  const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
+  if (full) h = 'Bag full — sell at the Trader (or load a cart)';
+  UI.hint(h, (t === Infinity && b.tool !== 'x') || full);
   const key = hit.x + ',' + hit.y + ',' + hit.z;
   if (Me.mouse.l && hit.id === B.tnt) { Me.mouse.l = false; Net.send({ t: 'ignite', x: hit.x, y: hit.y, z: hit.z }); return; }
-  if (Me.mouse.l && t < Infinity) {
+  if (Me.mouse.l && t < Infinity && !full) {
     if (Me.mineKey !== key) { Me.mineKey = key; Me.mineProg = 0; }
     Me.mineProg += dt / t;
     Me.digSfx = (Me.digSfx || 0) - dt; if (Me.digSfx <= 0) { Me.digSfx = 0.22; Sfx.dig(b.tool, 0.25); }

@@ -47,7 +47,6 @@ Everything is global `const`; `Main.init()` runs on window `load`.
 | `cartGo` | `id` | load clicker's bag into cart and dispatch |
 | `cartTake` | `id` | owner picks an idle cart up |
 | `drillTake` | `id` | collect drill hopper |
-| `recall` | - | teleport to spawn (cooldown) |
 | `way` | `i` | teleport to waystone index |
 | `gift` | `n` (player num), `g` (gold) | give gold |
 | `ledger` | - | request ledger |
@@ -90,7 +89,7 @@ Everything is global `const`; `Main.init()` runs on window `load`.
 Key `minecremental_save_v1` for slot 1, `minecremental_save_v1_s<n>` for slots 2-4 (`saveKeyFor`). Also `minecremental_slot`, `minecremental_name`. Export/Import on the title screen reads/writes the raw JSON.
 
 `newSave(seed)`: `v:1, seed, code` (room code), `edits` (flat key,id list), `chars{name->newChar}`, `carts[]` ({id,owner,x,y,z,load,n,...}), `drills[]` ({id,owner,x,y,z,under,acc,buf}), `ways[]`, `market{}`, `seals` (4 -> 0), `ended` (timestamp or 0), `time`, `reserve`, `created`, `updated`.
-`newChar(name)`: `name, gold, life` (lifetime gold), `tools{a,p,s,c}`, `sharp{}` (permanent levels), `sharpT{}` (levels at current tier), `bagN, bag{id:n}, items{id:n}, skills{id:lvl}, rings` (discovered, starts 1), `codex{}, codexN, pos, cartN, cartSpdL, cartCapL, drillN, drillL, wayN, mined, played, recallAt, sold{}, soldN, soldGold`.
+`newChar(name)`: `name, gold, life` (lifetime gold), `tools{a,p,s,c}`, `sharp{}` (permanent levels), `sharpT{}` (levels at current tier), `bagN, bag{id:n}, items{id:n}, skills{id:lvl}, rings` (discovered, starts 1), `codex{}, codexN, pos, cartN, cartSpdL, cartCapL, drillN, drillL, wayN, mined, played, sold{}, soldN, soldGold`.
 `migrateSave` fills any missing field from the defaults, so **new fields only need a default in `newSave`/`newChar`**. Characters are keyed by name (rejoining with the same name restores progress).
 - **Autosave** every `BAL.saveEvery = 10` s in `Host.tick` (`saveNow`), also on start and on the end; skipped when headless. Saves player positions and `World.editList()`.
 
