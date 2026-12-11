@@ -7,7 +7,7 @@ const Me = {
   target: null, mineProg: 0, mineKey: null, sendAcc: 0, lastSent: '', ready: false, locked: false, spawnWait: 0,
 };
 const Client = {
-  team: new Map(), ways: [], market: {}, event: null, reserve: BAL.reserve, drills: [], seals: 4, ended: 0,
+  team: new Map(), ways: [], event: null, reserve: BAL.reserve, drills: [], seals: 4, ended: 0,
 
   onMsg(m) {
     switch (m.t) {
@@ -17,7 +17,7 @@ const Client = {
         World.reset(m.seed); World.loadEdits(m.edits); World.sealsLeft = m.seals; this.seals = m.seals;
         if (window.R && R.scene) R.clearChunks();
         Me.num = m.you; Me.name = m.name; [Me.x, Me.y, Me.z] = m.pos; Me.vy = 0; Me.ready = true; Me.spawnWait = 1.5;
-        this.ended = m.ended; this.event = m.event; this.market = m.market || {}; this.ways = m.ways || []; this.reserve = m.reserve ?? BAL.reserve;
+        this.ended = m.ended; this.event = m.event; this.ways = m.ways || []; this.reserve = m.reserve ?? BAL.reserve;
         UI.onInit(); break;
       case 'e': for (let i = 0; i < m.l.length; i += 4) { const [x, y, z, id] = [m.l[i], m.l[i + 1], m.l[i + 2], m.l[i + 3]]; const old = World.get(x, y, z); if (old !== id) { if (!id && old && Math.hypot(x - Me.x, y - Me.y, z - Me.z) < 40) { R.burst(x, y, z, old); Sfx.dig(BLOCKS[old].tool, 0.4); } World.set(x, y, z, id); } } break;
       case 'P': for (const [n, x, y, z, yaw, pitch, held] of m.l) { if (n === Me.num) continue; const A = R.avatar(n, (this.team.get(n) || {}).name || '?'); A.tx = x / 10; A.ty = y / 10; A.tz = z / 10; A.yaw = yaw / 100; A.pitch = pitch / 100; A.mining = held ? 0.3 : A.mining; } break;
@@ -38,7 +38,6 @@ const Client = {
       case 'cartIdle': { const c = R.carts.get(m.id); if (c) { c.dir = 0; c.pts = null; } break; }
       case 'drills': this.drills = m.l; break;
       case 'ways': this.ways = m.l; UI.refreshPanel(); break;
-      case 'mk': this.market = m.m; UI.refreshPanel(); break;
       case 'rs': this.reserve = m.r; break;
       case 'event': this.event = m.e; if (m.e) { UI.banner('🎉 ' + m.e.name, m.e.desc); Sfx.event(); } break;
       case 'ledger': UI.ledgerData = m; UI.refreshPanel(); break;
@@ -169,7 +168,7 @@ function interactStep(dt) {
   }
   else if (hit.id === B.lift) h = 'Cart Lift — stack lifts into a column: carts ride between rails beside (or on top of) it';
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
-  else if (b.value) { const m = Client.market[hit.id] ?? 1; const v = b.value * m; h += ' · ' + (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmt(v)) + 'g' + (m < 0.995 ? ' (market ' + Math.round(m * 100) + '%)' : ''); }
+  else if (b.value) { const v = b.value; h += ' · ' + (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmt(v)) + 'g'; }
   // a full bag stops mining (anything that would go in the bag)
   const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
   if (full) h = 'Bag full — sell at the Trader (or load a cart)';

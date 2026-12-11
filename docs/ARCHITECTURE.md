@@ -55,7 +55,7 @@ Everything is global `const`; `Main.init()` runs on window `load`.
 ### Host -> client messages (`m.t`)
 | t | Fields | Notes |
 |---|---|---|
-| `init` | `seed, edits, you, name, pos, seals, ended, reserve, event, market, ways` | sent on join; `edits` is the flat `[key,id,...]` list from `World.editList()`. Followed by `carts` and `drills` |
+| `init` | `v, seed, edits, you, name, pos, seals, ended, reserve, event, ways` | sent on join; `edits` is the flat `[key,id,...]` list from `World.editList()`. Followed by `carts` and `drills` |
 | `e` | `l:[x,y,z,id, ...]` | block edits, flat, batched per tick |
 | `P` | `l:[[num,x*10,y*10,z*10,yaw*100,pitch*100,held],...]` | positions (quantised ints), only changed rows, ~6.6/s |
 | `gone` | `n` | player left |
@@ -68,7 +68,6 @@ Everything is global `const`; `Main.init()` runs on window `load`.
 | `cartIdle` | `id` | cart parked again |
 | `drills` | `l:[[id,owner,x,y,z],...]` | |
 | `ways` | `l:[{x,y,z,owner,name}]` | waystone list |
-| `mk` | `m:{blockId: multiplier}` | market, 1 Hz when dirty |
 | `rs` | `r` | world reserve remaining, 1 Hz when dirty |
 | `event` | `e: {id,name,desc,left,dur} or null` | |
 | `ledger` | `l:[[name,soldN,soldGold,sold{},life],...], r` | reply to `ledger` |
@@ -88,7 +87,7 @@ Everything is global `const`; `Main.init()` runs on window `load`.
 ## Save format (localStorage, host only)
 Key `minecremental_save_v1` for slot 1, `minecremental_save_v1_s<n>` for slots 2-4 (`saveKeyFor`). Also `minecremental_slot`, `minecremental_name`, `minecremental_sens` (mouse sensitivity, 0.2–3). Export/Import on the title screen reads/writes the raw JSON.
 
-`newSave(seed)`: `v:1, seed, code` (room code), `edits` (flat key,id list), `chars{name->newChar}`, `carts[]` ({id,owner,x,y,z,load,n,...}), `drills[]` ({id,owner,x,y,z,under,acc,buf}), `ways[]`, `market{}`, `seals` (4 -> 0), `ended` (timestamp or 0), `time`, `reserve`, `created`, `updated`.
+`newSave(seed)`: `v:1, seed, code` (room code), `edits` (flat key,id list), `chars{name->newChar}`, `carts[]` ({id,owner,x,y,z,load,n,...}), `drills[]` ({id,owner,x,y,z,under,acc,buf}), `ways[]`, `seals` (4 -> 0), `ended` (timestamp or 0), `time`, `reserve`, `created`, `updated`.
 `newChar(name)`: `name, gold, life` (lifetime gold), `tools{a,p,s,c}`, `sharp{}` (permanent levels), `sharpT{}` (levels at current tier), `bagN, bag{id:n}, items{id:n}, skills{id:lvl}, rings` (discovered, starts 1), `codex{}, codexN, pos, cartN, cartSpdL, cartCapL, drillN, drillL, wayN, mined, played, sold{}, soldN, soldGold`.
 `migrateSave` fills any missing field from the defaults, so **new fields only need a default in `newSave`/`newChar`**. Characters are keyed by name (rejoining with the same name restores progress).
 - **Autosave** every `BAL.saveEvery = 10` s in `Host.tick` (`saveNow`), also on start and on the end; skipped when headless. Saves player positions and `World.editList()`.

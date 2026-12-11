@@ -56,7 +56,6 @@ The **Heart** sits at `HEART_POS` (1480,0) in ring 8 on a shrine, ringed by 4 **
 | System | Rule |
 |---|---|
 | Block value | `value * (1 + sell + val_<line>)`, x1.25 for your best line with *Specialist's Pride*, x(1+leafBonus) for leaves, x(1 + 0.02*codexN) |
-| Market drift | per block type `save.market[id]` multiplier (default 1). Each unit sold drops it by `0.0025 * (1 - Market Sense 0.5)`, floor 0.45; recovers +0.012/s toward 1 (entry deleted at 1). Sales integrate the falling price (max 40 steps). Skill desc says faster recovery too, but only the drop is implemented |
 | Ledger | per character `sold{blockId: count}`, `soldN`, `soldGold`; `{t:'ledger'}` returns the table + reserve (L key) |
 | Codex | first time you sell a block type: `codex[bid]=1`, +2% to ALL your sales permanently, +1 SP every 5 entries (`spTotal`) |
 | Golden blocks | each broken block: `1/350 * (1 + golden skill)` chance -> instant `blockValue * 15` gold (log + sparkle) |
@@ -93,7 +92,7 @@ Gold Rush (sales x2, 60 s), Meteor Shower (30 s, meteorites near players), Minin
 | Pickaxe | Swing Speed, Vein Miner, Fortune, Prospector's Eye (xray); TUNNELER / GEM HUNTER (p5/p6) |
 | Shovel | Dig Speed, Wide Scoop, Sifter, Treasure Nose; EXCAVATOR / SAND SURFER (s5/s6) |
 | Chisel | Tap Speed, Resonance (xray), Perfect Strike (crit), Geode Cracker; FLAWLESS CUT / STEADY HAND (c5/c6) |
-| Merchant | Haggler, Pocket Space, Coupon Clipper, Market Sense, Pocket Merchant (V remote sell 60%), HOARDER / TYCOON (m6/m7), Golden Touch |
+| Merchant | Haggler, Pocket Space, Coupon Clipper, Bulk Deals (+10% sell), Pocket Merchant (V remote sell 60%), HOARDER / TYCOON (m6/m7), Golden Touch |
 | Logistics | Rail Baron, Deep Wagons, Auto-Dispatch, Drill Tuning, EXPRESS LINE / FREIGHT LINE (l5/l6), Overclock |
 | Explosives | Blasting Cap, Cheap Powder, Salvage, Chain Reaction, DEMOLITIONIST / SURVEYOR (e5/e6) |
 | Explorer | Sprint, Spring Legs, Cartographer (map), Pack Mule (+15% bag/lvl), Waywalker |

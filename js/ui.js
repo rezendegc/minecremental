@@ -157,13 +157,12 @@ const UI = {
     const rows = d.l.slice().sort((a, b) => b[1] - a[1]), total = rows.reduce((a, r) => a + r[1], 0) || 1;
     let h = '<h2>📒 Ledger <small>World reserve: ' + Math.max(0, d.r).toLocaleString('en-US') + ' / ' + BAL.reserve.toLocaleString('en-US') + ' blocks left</small></h2><table class="ledger"><tr><th>Miner</th><th>Blocks sold</th><th>Share</th><th>Gold from sales</th><th>Lifetime gold</th></tr>';
     for (const r of rows) h += '<tr><td>' + esc(r[0]) + '</td><td>' + r[1].toLocaleString('en-US') + '</td><td><span class="bar"><b style="width:' + (r[1] / total * 100) + '%"></b></span> ' + Math.round(r[1] / total * 100) + '%</td><td>🪙 ' + fmt(r[2]) + '</td><td>🪙 ' + fmt(r[4]) + '</td></tr>';
-    h += '</table><h3>By block</h3><table class="ledger"><tr><th>Block</th>' + rows.map(r => '<th>' + esc(r[0]) + '</th>').join('') + '<th>Market</th></tr>';
+    h += '</table><h3>By block</h3><table class="ledger"><tr><th>Block</th>' + rows.map(r => '<th>' + esc(r[0]) + '</th>').join('') + '</tr>';
     const ids = new Set(); for (const r of rows) for (const k in r[3]) ids.add(+k);
     for (const id of [...ids].sort((a, b) => a - b)) {
-      const m = Client.market[id] ?? 1;
-      h += '<tr><td><img class="ic" src="' + this.icon(id) + '"> ' + BLOCKS[id].name + '</td>' + rows.map(r => '<td>' + (r[3][id] || 0).toLocaleString('en-US') + '</td>').join('') + '<td style="color:' + (m < 0.8 ? '#f88' : m < 1 ? '#fd8' : '#8f8') + '">' + Math.round(m * 100) + '%</td></tr>';
+      h += '<tr><td><img class="ic" src="' + this.icon(id) + '"> ' + BLOCKS[id].name + '</td>' + rows.map(r => '<td>' + (r[3][id] || 0).toLocaleString('en-US') + '</td>').join('') + '</tr>';
     }
-    return h + '</table><div class="tip">Market: every block type loses value as it\'s sold and recovers over time. Spread out over different blocks!</div>';
+    return h + '</table>';
   },
   p_codex() {
     const C = Me.C; let h = '<h2>📖 Codex <small>' + C.codexN + ' entries · +' + (C.codexN * 2) + '% to all sales</small></h2><div class="codex">';
@@ -197,7 +196,7 @@ const UI = {
       '<p><b>World Reserve:</b> the world only holds so many blocks. Every block anyone sells counts down. When it reaches zero… well. There\'s also a red beam at the far edge of the world.</p>' +
       '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Aim at a cart to see whether its route reaches the Trader. Rails connect sideways and up or down one block, and turn corners by themselves. <b>Cart Lifts</b> are elevators: stack them in a column, and a cart rides from a rail beside (or on top of) one lift to a rail beside another. Shift+right-click picks a cart up; the rail under a cart can\'t be broken until you do. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
       '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close / pause (mouse sensitivity slider is on the pause screen)</p>' +
-      '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold), market prices that drift…</p></div>';
+      '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold)…</p></div>';
   },
 
   // ---------- input ----------

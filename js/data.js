@@ -1,7 +1,7 @@
 'use strict';
 // Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
 // friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
-const GAME_VERSION = 12;
+const GAME_VERSION = 13;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
@@ -212,7 +212,6 @@ const BAL = {
   drillBase: 1500, drillGrowth: 2.8, drillRate: 0.25, drillRateG: 1.2, drillRateCost: 800, drillRateCostG: 2.1,
   tntBase: 12, tntGrowth: 2.6, tntRadius: 2.2,
   waystoneBase: 250, waystoneGrowth: 2.2,
-  market: { drop: 0.0025, floor: 0.45, recover: 0.012 },  // each sold unit lowers that block's price by 0.25% of base (to 45%); recovers 1.2%/s
   combo: { window: 4, perPlayer: 0.15 },                // other players mining within 4s → +15% each
   saveEvery: 10,
   reserve: 750000,      // THE WORLD RESERVE: total blocks the world will ever sell. Each block sold counts down; at 0 the world ends. Tuned by sim.html for ~5h with 4 players.
@@ -301,7 +300,7 @@ sk('c6', 'Steady Hand', 2, 6, 1, 4, { val_c: 0.6 }, ['c3', 'c4'], 'KEYSTONE: eve
 sk('m1', 'Haggler', -2, 0, 5, 1, { sell: 0.05 }, ['root'], '+5% sell price.');
 sk('m2', 'Pocket Space', -4, 0, 5, 1, { bag: 0.15 }, ['m1'], '+15% bag capacity.');
 sk('m3', 'Coupon Clipper', -3, 1, 3, 2, { disc: 0.05 }, ['m1'], '-5% gold costs.');
-sk('m4', 'Market Sense', -5, 1, 1, 2, { market: 0.5 }, ['m2', 'm3'], 'Selling a lot of one block type lowers its price for a while (aim at a block to see its market %). Your sales push it down only half as much.');
+sk('m4', 'Bulk Deals', -5, 1, 1, 2, { sell: 0.1 }, ['m2', 'm3'], '+10% sell price.');
 sk('m5', 'Pocket Merchant', -6, 0, 1, 3, { remote: 0.6 }, ['m2'], 'Sell from anywhere (press V) for 60% of the price.');
 sk('m6', 'Hoarder', -7, -1, 1, 5, { bag: 1, sell: -0.1 }, ['m4', 'm5'], 'KEYSTONE: double bag, -10% prices.', 'm7');
 sk('m7', 'Tycoon', -7, 1, 1, 5, { sell: 0.3 }, ['m4', 'm5'], 'KEYSTONE: +30% sell price.', 'm6');

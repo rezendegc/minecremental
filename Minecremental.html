@@ -157,7 +157,7 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
 'use strict';
 // Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
 // friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
-const GAME_VERSION = 12;
+const GAME_VERSION = 13;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
@@ -368,7 +368,6 @@ const BAL = {
   drillBase: 1500, drillGrowth: 2.8, drillRate: 0.25, drillRateG: 1.2, drillRateCost: 800, drillRateCostG: 2.1,
   tntBase: 12, tntGrowth: 2.6, tntRadius: 2.2,
   waystoneBase: 250, waystoneGrowth: 2.2,
-  market: { drop: 0.0025, floor: 0.45, recover: 0.012 },  // each sold unit lowers that block's price by 0.25% of base (to 45%); recovers 1.2%/s
   combo: { window: 4, perPlayer: 0.15 },                // other players mining within 4s → +15% each
   saveEvery: 10,
   reserve: 750000,      // THE WORLD RESERVE: total blocks the world will ever sell. Each block sold counts down; at 0 the world ends. Tuned by sim.html for ~5h with 4 players.
@@ -457,7 +456,7 @@ sk('c6', 'Steady Hand', 2, 6, 1, 4, { val_c: 0.6 }, ['c3', 'c4'], 'KEYSTONE: eve
 sk('m1', 'Haggler', -2, 0, 5, 1, { sell: 0.05 }, ['root'], '+5% sell price.');
 sk('m2', 'Pocket Space', -4, 0, 5, 1, { bag: 0.15 }, ['m1'], '+15% bag capacity.');
 sk('m3', 'Coupon Clipper', -3, 1, 3, 2, { disc: 0.05 }, ['m1'], '-5% gold costs.');
-sk('m4', 'Market Sense', -5, 1, 1, 2, { market: 0.5 }, ['m2', 'm3'], 'Selling a lot of one block type lowers its price for a while (aim at a block to see its market %). Your sales push it down only half as much.');
+sk('m4', 'Bulk Deals', -5, 1, 1, 2, { sell: 0.1 }, ['m2', 'm3'], '+10% sell price.');
 sk('m5', 'Pocket Merchant', -6, 0, 1, 3, { remote: 0.6 }, ['m2'], 'Sell from anywhere (press V) for 60% of the price.');
 sk('m6', 'Hoarder', -7, -1, 1, 5, { bag: 1, sell: -0.1 }, ['m4', 'm5'], 'KEYSTONE: double bag, -10% prices.', 'm7');
 sk('m7', 'Tycoon', -7, 1, 1, 5, { sell: 0.3 }, ['m4', 'm5'], 'KEYSTONE: +30% sell price.', 'm6');
@@ -1416,7 +1415,7 @@ const TRADER = { x: 0, y: 25, z: 0 };
 const SPAWN = { x: 0.5, y: 26, z: -3.5 };
 
 function newSave(seed) {
-  return { v: 1, seed: seed || (Math.random() * 1e9 | 0), code: null, edits: [], chars: {}, carts: [], drills: [], ways: [], market: {}, seals: 4, ended: 0, time: 0, reserve: BAL.reserve, created: Date.now(), updated: Date.now() };
+  return { v: 1, seed: seed || (Math.random() * 1e9 | 0), code: null, edits: [], chars: {}, carts: [], drills: [], ways: [], seals: 4, ended: 0, time: 0, reserve: BAL.reserve, created: Date.now(), updated: Date.now() };
 }
 function newChar(name) {
   return {
@@ -1429,6 +1428,7 @@ function migrateSave(s) {
   if (!s || typeof s !== 'object') return newSave();
   const d = newSave(s.seed);
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
+  delete s.market; // market prices were removed (v13)
   for (const n in s.chars) { const c = s.chars[n], dc = newChar(n); for (const k in dc) if (c[k] === undefined) c[k] = dc[k]; }
   return s;
 }
@@ -1441,7 +1441,7 @@ const Host = {
     World.reset(this.save.seed); World.loadEdits(this.save.edits); World.sealsLeft = this.save.seals;
     this.S = {
       time: this.save.time || 0, players: new Map(), nextNum: 1, edits: [], fx: [], saveAcc: 0, posAcc: 0, teamAcc: 0, cartId: 1,
-      tnt: [], event: null, eventAt: 240 + Math.random() * 180, lastMine: new Map(), marketDirty: false, cartsDirty: true,
+      tnt: [], event: null, eventAt: 240 + Math.random() * 180, lastMine: new Map(), cartsDirty: true,
     };
     for (const c of this.save.carts) { c.state = 'idle'; c.t = 0; c.path = null; this.S.cartId = Math.max(this.S.cartId, c.id + 1); }
     for (const d of this.save.drills) d.acc = d.acc || 0;
@@ -1457,7 +1457,7 @@ const Host = {
     const P = { pid, num: this.S.nextNum++, name, C, x: pos[0], y: pos[1], z: pos[2], yaw: 0, pitch: 0, dirty: true, meDirty: true, held: 0 };
     this.S.players.set(pid, P);
     for (const Q of this.S.players.values()) Q.dirty = true; // the newcomer needs everyone's position once
-    this.send(pid, { t: 'init', v: GAME_VERSION, seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, market: this.save.market, ways: this.save.ways });
+    this.send(pid, { t: 'init', v: GAME_VERSION, seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, ways: this.save.ways });
     this.sendCarts(pid); this.sendDrills(pid);
     this.log(name + ' joined the world.', '#9f9');
     this.teamDirty = true;
@@ -1526,7 +1526,7 @@ const Host = {
     return t;
   },
   maxTier(C) { return Math.max(C.tools.a, C.tools.p, C.tools.s, C.tools.c); },
-  // value one block sells for, for this character (before market/event multipliers)
+  // value one block sells for, for this character (before event multipliers)
   blockValue(C, bid, st) {
     const b = BLOCKS[bid]; let v = b.value;
     st = st || this.stats(C);
@@ -1536,7 +1536,6 @@ const Host = {
     v *= 1 + 0.02 * (C.codexN || 0);
     return v;
   },
-  market(bid) { const m = this.save.market[bid]; return m === undefined ? 1 : m; },
 
   // ---------- mining ----------
   mine(P, x, y, z) {
@@ -1631,28 +1630,21 @@ const Host = {
     const near = Math.hypot(P.x - TRADER.x - 0.5, P.z - TRADER.z - 0.5) < 9 && Math.abs(P.y - TRADER.y) < 6;
     if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell.', '#fb8');
     const mul = near ? 1 : st.remote;
-    let total = 0, n = 0; this.mLoss = 0;
+    let total = 0, n = 0;
     for (const k in C.bag) {
       const bid = +k, cnt = C.bag[k], b = BLOCKS[bid]; if (!b.value) continue;
       total += this.sellUnits(P, bid, cnt, st) * mul; n += cnt; delete C.bag[k];
     }
     if (!n) return this.tell(P, 'Nothing to sell. Go mine something!', '#ccc');
-    if (this.mLoss > 0.05 * (total + this.mLoss)) this.tell(P, '📉 Market: ' + Math.round(100 * this.mLoss / (total + this.mLoss)) + '% (' + fmt(this.mLoss) + 'g) lost to falling prices. Selling lots of one block lowers its price for a minute or so. Mix your blocks!', '#fd8');
     this.gainGold(P, total); this.tithe(P, total, st);
     this.fx({ k: 'sold', n: P.num, g: total, c: n });
     P.meDirty = true;
     if (this.hooks && this.hooks.sell) this.hooks.sell(P, total);
   },
-  // value of cnt units sold now; applies market drift, codex, events
+  // value of cnt units sold now; applies codex, events
   sellUnits(P, bid, cnt, st, cartMul) {
     const C = P ? P.C : null, v = this.blockValue(C, bid, st);
-    let m = this.market(bid), total = 0;
-    const drop = BAL.market.drop * (1 - (st.market || 0));
-    // integrate the falling price over the units sold (geometric-ish)
-    const steps = Math.min(cnt, 40), per = cnt / steps;
-    for (let i = 0; i < steps; i++) { total += v * m * per; m = Math.max(BAL.market.floor, m - drop * per); }
-    this.save.market[bid] = m; this.S.marketDirty = true;
-    this.mLoss = (this.mLoss || 0) + Math.max(0, v * cnt - total);   // gold the market drift cost this sale (shown to the seller)
+    let total = v * cnt;
     if (this.S.event && this.S.event.id === 'rush') total *= 2;
     if (cartMul) total *= cartMul;
     if (C && !C.codex[bid]) { C.codex[bid] = 1; C.codexN++; this.tell(P, '📖 New codex entry: ' + BLOCKS[bid].name + ' (+2% to all sales' + (C.codexN % 5 === 0 ? ', +1 skill point' : '') + ')', '#bdf'); }
@@ -1904,9 +1896,6 @@ const Host = {
     const boom = S.tnt.filter(T => T.t <= 0); S.tnt = S.tnt.filter(T => T.t > 0); for (const T of boom) this.explode(T);
     this.updateCarts(dt); this.updateDrills(dt); this.updateEvents(dt);
     if (S.endPending) { const P = S.endPending; S.endPending = null; this.theEnd(P); }
-    // market recovers toward 1
-    const st = BAL.market.recover * dt;
-    for (const k in this.save.market) { const m = this.save.market[k] + st; if (m >= 1) delete this.save.market[k]; else this.save.market[k] = m; }
     if (S.cartsDirty) { S.cartsDirty = false; }
     if (this.headless) return;
     Net.meter(dt);
@@ -1924,7 +1913,6 @@ const Host = {
       S.teamAcc = 0;
       if (this.teamDirty) { this.teamDirty = false; this.broadcast({ t: 'team', l: [...S.players.values()].map(P => [P.num, P.name, Math.round(P.C.gold), P.C.tools.a, P.C.tools.p, P.C.tools.s, P.C.tools.c, levelFor(P.C.life), P.C.soldN]) }); }
       if (this.reserveDirty) { this.reserveDirty = false; this.broadcast({ t: 'rs', r: this.save.reserve }); }
-      if (S.marketDirty) { S.marketDirty = false; const mk = {}; for (const k in this.save.market) mk[k] = Math.round(this.save.market[k] * 100) / 100; this.broadcast({ t: 'mk', m: mk }); }
       // carts in transit: clients animate them from cartGo/cartBack; nothing to send per tick
     }
     S.saveAcc += dt;
@@ -2458,7 +2446,7 @@ const Me = {
   target: null, mineProg: 0, mineKey: null, sendAcc: 0, lastSent: '', ready: false, locked: false, spawnWait: 0,
 };
 const Client = {
-  team: new Map(), ways: [], market: {}, event: null, reserve: BAL.reserve, drills: [], seals: 4, ended: 0,
+  team: new Map(), ways: [], event: null, reserve: BAL.reserve, drills: [], seals: 4, ended: 0,
 
   onMsg(m) {
     switch (m.t) {
@@ -2468,7 +2456,7 @@ const Client = {
         World.reset(m.seed); World.loadEdits(m.edits); World.sealsLeft = m.seals; this.seals = m.seals;
         if (window.R && R.scene) R.clearChunks();
         Me.num = m.you; Me.name = m.name; [Me.x, Me.y, Me.z] = m.pos; Me.vy = 0; Me.ready = true; Me.spawnWait = 1.5;
-        this.ended = m.ended; this.event = m.event; this.market = m.market || {}; this.ways = m.ways || []; this.reserve = m.reserve ?? BAL.reserve;
+        this.ended = m.ended; this.event = m.event; this.ways = m.ways || []; this.reserve = m.reserve ?? BAL.reserve;
         UI.onInit(); break;
       case 'e': for (let i = 0; i < m.l.length; i += 4) { const [x, y, z, id] = [m.l[i], m.l[i + 1], m.l[i + 2], m.l[i + 3]]; const old = World.get(x, y, z); if (old !== id) { if (!id && old && Math.hypot(x - Me.x, y - Me.y, z - Me.z) < 40) { R.burst(x, y, z, old); Sfx.dig(BLOCKS[old].tool, 0.4); } World.set(x, y, z, id); } } break;
       case 'P': for (const [n, x, y, z, yaw, pitch, held] of m.l) { if (n === Me.num) continue; const A = R.avatar(n, (this.team.get(n) || {}).name || '?'); A.tx = x / 10; A.ty = y / 10; A.tz = z / 10; A.yaw = yaw / 100; A.pitch = pitch / 100; A.mining = held ? 0.3 : A.mining; } break;
@@ -2489,7 +2477,6 @@ const Client = {
       case 'cartIdle': { const c = R.carts.get(m.id); if (c) { c.dir = 0; c.pts = null; } break; }
       case 'drills': this.drills = m.l; break;
       case 'ways': this.ways = m.l; UI.refreshPanel(); break;
-      case 'mk': this.market = m.m; UI.refreshPanel(); break;
       case 'rs': this.reserve = m.r; break;
       case 'event': this.event = m.e; if (m.e) { UI.banner('🎉 ' + m.e.name, m.e.desc); Sfx.event(); } break;
       case 'ledger': UI.ledgerData = m; UI.refreshPanel(); break;
@@ -2620,7 +2607,7 @@ function interactStep(dt) {
   }
   else if (hit.id === B.lift) h = 'Cart Lift — stack lifts into a column: carts ride between rails beside (or on top of) it';
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
-  else if (b.value) { const m = Client.market[hit.id] ?? 1; const v = b.value * m; h += ' · ' + (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmt(v)) + 'g' + (m < 0.995 ? ' (market ' + Math.round(m * 100) + '%)' : ''); }
+  else if (b.value) { const v = b.value; h += ' · ' + (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmt(v)) + 'g'; }
   // a full bag stops mining (anything that would go in the bag)
   const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
   if (full) h = 'Bag full — sell at the Trader (or load a cart)';
@@ -2828,13 +2815,12 @@ const UI = {
     const rows = d.l.slice().sort((a, b) => b[1] - a[1]), total = rows.reduce((a, r) => a + r[1], 0) || 1;
     let h = '<h2>📒 Ledger <small>World reserve: ' + Math.max(0, d.r).toLocaleString('en-US') + ' / ' + BAL.reserve.toLocaleString('en-US') + ' blocks left</small></h2><table class="ledger"><tr><th>Miner</th><th>Blocks sold</th><th>Share</th><th>Gold from sales</th><th>Lifetime gold</th></tr>';
     for (const r of rows) h += '<tr><td>' + esc(r[0]) + '</td><td>' + r[1].toLocaleString('en-US') + '</td><td><span class="bar"><b style="width:' + (r[1] / total * 100) + '%"></b></span> ' + Math.round(r[1] / total * 100) + '%</td><td>🪙 ' + fmt(r[2]) + '</td><td>🪙 ' + fmt(r[4]) + '</td></tr>';
-    h += '</table><h3>By block</h3><table class="ledger"><tr><th>Block</th>' + rows.map(r => '<th>' + esc(r[0]) + '</th>').join('') + '<th>Market</th></tr>';
+    h += '</table><h3>By block</h3><table class="ledger"><tr><th>Block</th>' + rows.map(r => '<th>' + esc(r[0]) + '</th>').join('') + '</tr>';
     const ids = new Set(); for (const r of rows) for (const k in r[3]) ids.add(+k);
     for (const id of [...ids].sort((a, b) => a - b)) {
-      const m = Client.market[id] ?? 1;
-      h += '<tr><td><img class="ic" src="' + this.icon(id) + '"> ' + BLOCKS[id].name + '</td>' + rows.map(r => '<td>' + (r[3][id] || 0).toLocaleString('en-US') + '</td>').join('') + '<td style="color:' + (m < 0.8 ? '#f88' : m < 1 ? '#fd8' : '#8f8') + '">' + Math.round(m * 100) + '%</td></tr>';
+      h += '<tr><td><img class="ic" src="' + this.icon(id) + '"> ' + BLOCKS[id].name + '</td>' + rows.map(r => '<td>' + (r[3][id] || 0).toLocaleString('en-US') + '</td>').join('') + '</tr>';
     }
-    return h + '</table><div class="tip">Market: every block type loses value as it\'s sold and recovers over time. Spread out over different blocks!</div>';
+    return h + '</table>';
   },
   p_codex() {
     const C = Me.C; let h = '<h2>📖 Codex <small>' + C.codexN + ' entries · +' + (C.codexN * 2) + '% to all sales</small></h2><div class="codex">';
@@ -2868,7 +2854,7 @@ const UI = {
       '<p><b>World Reserve:</b> the world only holds so many blocks. Every block anyone sells counts down. When it reaches zero… well. There\'s also a red beam at the far edge of the world.</p>' +
       '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Aim at a cart to see whether its route reaches the Trader. Rails connect sideways and up or down one block, and turn corners by themselves. <b>Cart Lifts</b> are elevators: stack them in a column, and a cart rides from a rail beside (or on top of) one lift to a rail beside another. Shift+right-click picks a cart up; the rail under a cart can\'t be broken until you do. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
       '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close / pause (mouse sensitivity slider is on the pause screen)</p>' +
-      '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold), market prices that drift…</p></div>';
+      '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold)…</p></div>';
   },
 
   // ---------- input ----------
