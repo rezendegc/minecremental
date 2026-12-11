@@ -86,7 +86,7 @@ Everything is global `const`; `Main.init()` runs on window `load`.
 - Host drops peers silent for 12 s (heartbeat every 3 s).
 
 ## Save format (localStorage, host only)
-Key `minecremental_save_v1` for slot 1, `minecremental_save_v1_s<n>` for slots 2-4 (`saveKeyFor`). Also `minecremental_slot`, `minecremental_name`. Export/Import on the title screen reads/writes the raw JSON.
+Key `minecremental_save_v1` for slot 1, `minecremental_save_v1_s<n>` for slots 2-4 (`saveKeyFor`). Also `minecremental_slot`, `minecremental_name`, `minecremental_sens` (mouse sensitivity, 0.2–3). Export/Import on the title screen reads/writes the raw JSON.
 
 `newSave(seed)`: `v:1, seed, code` (room code), `edits` (flat key,id list), `chars{name->newChar}`, `carts[]` ({id,owner,x,y,z,load,n,...}), `drills[]` ({id,owner,x,y,z,under,acc,buf}), `ways[]`, `market{}`, `seals` (4 -> 0), `ended` (timestamp or 0), `time`, `reserve`, `created`, `updated`.
 `newChar(name)`: `name, gold, life` (lifetime gold), `tools{a,p,s,c}`, `sharp{}` (permanent levels), `sharpT{}` (levels at current tier), `bagN, bag{id:n}, items{id:n}, skills{id:lvl}, rings` (discovered, starts 1), `codex{}, codexN, pos, cartN, cartSpdL, cartCapL, drillN, drillL, wayN, mined, played, sold{}, soldN, soldGold`.
@@ -98,3 +98,6 @@ Key `minecremental_save_v1` for slot 1, `minecremental_save_v1_s<n>` for slots 2
 
 ## Build
 `powershell -File tools/build.ps1` inlines `style.css` and every `js/*.js` script tag of `index.html` into **`Minecremental.html`** (single shareable file). It is generated: never edit it by hand, rebuild after changes. `tools/serve.ps1 -Root <dir> [-Port 8765]` serves the source for development.
+
+## Mouse look (`main.js` `input()`)
+Pointer lock asks for raw input (`requestPointerLock({unadjustedMovement: true})`, falling back to the plain call). The `mousemove` handler ignores events in the first 80 ms after locking, and drops a lone event that is over 300 px and over 6× the recent average: browsers sometimes send one bogus jump on a fast flick, which looked like the camera snapping back. Sensitivity multiplies the 0.0025 rad/px base.

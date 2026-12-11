@@ -69,6 +69,8 @@ input { font-family: inherit; font-size: 16px; padding: 8px; background: #000; c
 #keys { position: absolute; left: 10px; bottom: 6px; font-size: 11px; color: #bbb; }
 #pause { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); font-size: 28px; cursor: pointer; }
 #pause small { display: block; font-size: 14px; color: #ccc; text-align: center; margin-top: 6px; }
+#sensRow { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 18px; font-size: 14px; color: #ddd; cursor: default; background: rgba(0, 0, 0, 0.45); padding: 8px 12px; border-radius: 6px; }
+#sensRow input { width: 180px; cursor: pointer; }
 #panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1060px, 96vw); max-height: 90vh; background: rgba(24, 24, 32, 0.96); border: 4px solid #000; box-shadow: inset 0 0 0 3px #555; display: none; z-index: 20; }
 #panelBody { max-height: calc(90vh - 10px); overflow: auto; padding: 14px 18px; }
 #panelX { position: absolute; right: 8px; top: 6px; background: #733; color: #fff; border: 2px solid #000; font-size: 16px; z-index: 2; }

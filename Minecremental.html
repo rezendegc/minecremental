@@ -76,6 +76,8 @@ input { font-family: inherit; font-size: 16px; padding: 8px; background: #000; c
 #keys { position: absolute; left: 10px; bottom: 6px; font-size: 11px; color: #bbb; }
 #pause { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); font-size: 28px; cursor: pointer; }
 #pause small { display: block; font-size: 14px; color: #ccc; text-align: center; margin-top: 6px; }
+#sensRow { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 18px; font-size: 14px; color: #ddd; cursor: default; background: rgba(0, 0, 0, 0.45); padding: 8px 12px; border-radius: 6px; }
+#sensRow input { width: 180px; cursor: pointer; }
 #panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1060px, 96vw); max-height: 90vh; background: rgba(24, 24, 32, 0.96); border: 4px solid #000; box-shadow: inset 0 0 0 3px #555; display: none; z-index: 20; }
 #panelBody { max-height: calc(90vh - 10px); overflow: auto; padding: 14px 18px; }
 #panelX { position: absolute; right: 8px; top: 6px; background: #733; color: #fff; border: 2px solid #000; font-size: 16px; z-index: 2; }
@@ -147,7 +149,7 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
     <div id="net"></div><div id="fps"></div>
     <div id="keys">B shop · K skills · L ledger · C codex · M map · F waystones · H help</div>
   </div>
-  <div id="pause"><div>Click to play<small>WASD + mouse · H for help</small></div></div>
+  <div id="pause"><div>Click to play<small>WASD + mouse · H for help · Esc to pause</small><label id="sensRow">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" value="1"> <b id="sensVal">1.00×</b></label></div></div>
   <div id="panel"><button id="panelX">✕</button><div id="panelBody"></div></div>
   <div id="disc"><div><p id="discMsg"></p><button id="discBtn">Back to title</button></div></div>
 </div>
@@ -2733,7 +2735,7 @@ const UI = {
       '<p>The world is made of <b>rings</b>. Between rings stand walls up to the sky that only one tool line can cut: Thornwood (Axe), Compacted Dune (Shovel), Basalt (Pickaxe), Crystal Thicket (Chisel)… Each player should specialise. Once someone cuts a tunnel, everyone can walk through.</p>' +
       '<p><b>World Reserve:</b> the world only holds so many blocks. Every block anyone sells counts down. When it reaches zero… well. There\'s also a red beam at the far edge of the world.</p>' +
       '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Lifts carry carts vertically. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
-      '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close</p>' +
+      '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close / pause (mouse sensitivity slider is on the pause screen)</p>' +
       '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold), market prices that drift…</p></div>';
   },
 
@@ -2952,9 +2954,28 @@ const Main = {
   // ---------- input ----------
   input() {
     const cv = $('cv');
-    cv.addEventListener('click', () => { if (!UI.panel && !Ending.on && document.pointerLockElement !== cv) cv.requestPointerLock(); });
-    document.addEventListener('pointerlockchange', () => { Me.locked = document.pointerLockElement === cv; $('pause').style.display = Me.locked || UI.panel || Ending.on ? 'none' : 'flex'; });
-    document.addEventListener('mousemove', e => { if (!Me.locked) return; Me.yaw += e.movementX * 0.0025; Me.pitch = Math.max(-1.55, Math.min(1.55, Me.pitch - e.movementY * 0.0025)); });
+    // raw (unaccelerated) mouse input avoids the browser's pointer-lock jumps; fall back where unsupported
+    const lock = () => { try { const p = cv.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => cv.requestPointerLock()); } catch (e) { cv.requestPointerLock(); } };
+    cv.addEventListener('click', () => { if (!UI.panel && !Ending.on && document.pointerLockElement !== cv) lock(); });
+    document.addEventListener('pointerlockchange', () => { Me.locked = document.pointerLockElement === cv; Me.lockAt = performance.now(); $('pause').style.display = Me.locked || UI.panel || Ending.on ? 'none' : 'flex'; });
+    // mouse sensitivity (saved per browser)
+    Me.sens = Math.max(0.2, Math.min(3, +localStorage.getItem('minecremental_sens') || 1));
+    const sens = $('sens'), showSens = () => { $('sensVal').textContent = Me.sens.toFixed(2) + '×'; };
+    sens.value = Me.sens; showSens();
+    sens.addEventListener('input', () => { Me.sens = +sens.value; localStorage.setItem('minecremental_sens', Me.sens); showSens(); });
+    $('sensRow').addEventListener('click', e => e.stopPropagation());
+    // look; drop the bogus spikes some browsers send on fast flicks (one huge, often reversed, jump)
+    let avg = 0;
+    document.addEventListener('mousemove', e => {
+      if (!Me.locked) return;
+      const dx = e.movementX, dy = e.movementY, m = Math.abs(dx) + Math.abs(dy);
+      if (performance.now() - (Me.lockAt || 0) < 80) return;      // first events after locking are often garbage
+      const spike = m > 300 && m > 6 * (avg + 20);               // far larger than recent movement
+      avg = spike ? avg * 0.5 + m * 0.5 : avg * 0.7 + m * 0.3;     // a real fast flick passes from its 2nd event on
+      if (spike) return;
+      const k = 0.0025 * Me.sens;
+      Me.yaw += dx * k; Me.pitch = Math.max(-1.55, Math.min(1.55, Me.pitch - dy * k));
+    });
     cv.addEventListener('mousedown', e => { if (!Me.locked) return; if (e.button === 0) Me.mouse.l = true; if (e.button === 2) rightClick(e.shiftKey); });
     addEventListener('mouseup', e => { if (e.button === 0) Me.mouse.l = false; });
     cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -2973,7 +2994,7 @@ const Main = {
     });
     addEventListener('keyup', e => { Me.keys[e.code] = false; });
     addEventListener('blur', () => { Me.keys = {}; Me.mouse.l = false; });
-    $('pause').onclick = () => cv.requestPointerLock();
+    $('pause').onclick = () => lock();
   },
   loop(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;

@@ -46,9 +46,28 @@ const Main = {
   // ---------- input ----------
   input() {
     const cv = $('cv');
-    cv.addEventListener('click', () => { if (!UI.panel && !Ending.on && document.pointerLockElement !== cv) cv.requestPointerLock(); });
-    document.addEventListener('pointerlockchange', () => { Me.locked = document.pointerLockElement === cv; $('pause').style.display = Me.locked || UI.panel || Ending.on ? 'none' : 'flex'; });
-    document.addEventListener('mousemove', e => { if (!Me.locked) return; Me.yaw += e.movementX * 0.0025; Me.pitch = Math.max(-1.55, Math.min(1.55, Me.pitch - e.movementY * 0.0025)); });
+    // raw (unaccelerated) mouse input avoids the browser's pointer-lock jumps; fall back where unsupported
+    const lock = () => { try { const p = cv.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => cv.requestPointerLock()); } catch (e) { cv.requestPointerLock(); } };
+    cv.addEventListener('click', () => { if (!UI.panel && !Ending.on && document.pointerLockElement !== cv) lock(); });
+    document.addEventListener('pointerlockchange', () => { Me.locked = document.pointerLockElement === cv; Me.lockAt = performance.now(); $('pause').style.display = Me.locked || UI.panel || Ending.on ? 'none' : 'flex'; });
+    // mouse sensitivity (saved per browser)
+    Me.sens = Math.max(0.2, Math.min(3, +localStorage.getItem('minecremental_sens') || 1));
+    const sens = $('sens'), showSens = () => { $('sensVal').textContent = Me.sens.toFixed(2) + '×'; };
+    sens.value = Me.sens; showSens();
+    sens.addEventListener('input', () => { Me.sens = +sens.value; localStorage.setItem('minecremental_sens', Me.sens); showSens(); });
+    $('sensRow').addEventListener('click', e => e.stopPropagation());
+    // look; drop the bogus spikes some browsers send on fast flicks (one huge, often reversed, jump)
+    let avg = 0;
+    document.addEventListener('mousemove', e => {
+      if (!Me.locked) return;
+      const dx = e.movementX, dy = e.movementY, m = Math.abs(dx) + Math.abs(dy);
+      if (performance.now() - (Me.lockAt || 0) < 80) return;      // first events after locking are often garbage
+      const spike = m > 300 && m > 6 * (avg + 20);               // far larger than recent movement
+      avg = spike ? avg * 0.5 + m * 0.5 : avg * 0.7 + m * 0.3;     // a real fast flick passes from its 2nd event on
+      if (spike) return;
+      const k = 0.0025 * Me.sens;
+      Me.yaw += dx * k; Me.pitch = Math.max(-1.55, Math.min(1.55, Me.pitch - dy * k));
+    });
     cv.addEventListener('mousedown', e => { if (!Me.locked) return; if (e.button === 0) Me.mouse.l = true; if (e.button === 2) rightClick(e.shiftKey); });
     addEventListener('mouseup', e => { if (e.button === 0) Me.mouse.l = false; });
     cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -67,7 +86,7 @@ const Main = {
     });
     addEventListener('keyup', e => { Me.keys[e.code] = false; });
     addEventListener('blur', () => { Me.keys = {}; Me.mouse.l = false; });
-    $('pause').onclick = () => cv.requestPointerLock();
+    $('pause').onclick = () => lock();
   },
   loop(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
