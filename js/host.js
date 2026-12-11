@@ -5,7 +5,7 @@ const TRADER = { x: 0, y: 25, z: 0 };
 const SPAWN = { x: 0.5, y: 26, z: -3.5 };
 
 function newSave(seed) {
-  return { v: 1, seed: seed || (Math.random() * 1e9 | 0), code: null, edits: [], chars: {}, carts: [], drills: [], ways: [], seals: 4, ended: 0, time: 0, reserve: BAL.reserve, created: Date.now(), updated: Date.now() };
+  return { v: 1, seed: seed || (Math.random() * 1e9 | 0), code: null, edits: [], chars: {}, carts: [], drills: [], ways: [], seals: 4, ended: 0, time: 0, reserve: BAL.reserve, sharpFix: 1, created: Date.now(), updated: Date.now() };
 }
 function newChar(name) {
   return {
@@ -16,20 +16,24 @@ function newChar(name) {
 }
 function migrateSave(s) {
   if (!s || typeof s !== 'object') return newSave();
+  const needSharpFix = !s.sharpFix;   // read before the defaults below fill it in
   const d = newSave(s.seed);
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
   delete s.market; // market prices were removed (v13)
-  // v14: sharpening is per tool and capped at sharpMax. Levels above the cap are removed and refunded at the
-  // price paid under v11-v13 (15 × 1.13^level, levels counted by the lifetime total `sharp`). Runs once: after it, sharpT ≤ cap.
-  for (const n in s.chars || {}) {
-    const c = s.chars[n]; if (!c.sharpT) continue;
-    for (const l in c.sharpT) {
-      const extra = (c.sharpT[l] || 0) - BAL.sharpMax; if (extra <= 0) continue;
-      const top = Math.max(c.sharp && c.sharp[l] || 0, c.sharpT[l]);
-      let g = 0; for (let i = top - extra; i < top; i++) g += 15 * Math.pow(1.13, i);
-      c.gold = (c.gold || 0) + g; c.sharpRefund = (c.sharpRefund || 0) + g;
-      c.sharpT[l] = BAL.sharpMax; if (c.sharp) c.sharp[l] = Math.min(c.sharp[l], top - extra);
+  // v14+: sharpening is per tool and capped at sharpMax. Under v11-v13 speed came from ALL levels ever bought on a
+  // line (`sharp`), priced 15 × 1.13^level. Once per save (flag `sharpFix`): keep min(levels on the current tool, cap),
+  // and refund every lifetime level above that at the price paid. Players get a message with the amount on join.
+  if (needSharpFix) {
+    for (const n in s.chars || {}) {
+      const c = s.chars[n]; if (!c.sharpT) continue;
+      for (const l in c.sharpT) {
+        const kept = Math.min(c.sharpT[l] || 0, BAL.sharpMax), top = Math.max(c.sharp && c.sharp[l] || 0, c.sharpT[l] || 0);
+        let g = 0; for (let i = kept; i < top; i++) g += 15 * Math.pow(1.13, i);
+        if (g > 0) { c.gold = (c.gold || 0) + g; c.sharpRefund = (c.sharpRefund || 0) + g; }
+        c.sharpT[l] = kept; if (c.sharp) c.sharp[l] = kept;
+      }
     }
+    s.sharpFix = 1;
   }
   for (const n in s.chars) { const c = s.chars[n], dc = newChar(n); for (const k in dc) if (c[k] === undefined) c[k] = dc[k]; }
   return s;
@@ -291,7 +295,7 @@ const Host = {
     C.gold -= p; P.meDirty = true; this.teamDirty = true;
     switch (k) {
       case 'tool': C.tools[line]++; C.sharpT[line] = 0; this.log('🛠 ' + P.name + ' crafted a ' + TIER_NAME[C.tools[line]] + ' ' + LINE_NAME[line] + '!', TIER_COLOR[C.tools[line]]); this.fx({ k: 'tool', n: P.num }); break;
-      case 'sharp': C.sharp[line]++; C.sharpT[line]++; break;
+      case 'sharp': C.sharpT[line]++; break;   // `sharp` (old lifetime count) is no longer used
       case 'bag': C.bagN++; break;
       case 'cart': C.cartN++; this.addItem(C, CART_ITEM, 1); this.addItem(C, B.rail, 32); this.tell(P, 'You got a cart and 32 rails! Lay rails from your mine to the Trader, place the cart (it sits on a rail) and click it to ship your bag.', '#8f8'); break;
       case 'cartSpd': C.cartSpdL++; break;
