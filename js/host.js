@@ -5,7 +5,7 @@ const TRADER = { x: 0, y: 25, z: 0 };
 const SPAWN = { x: 0.5, y: 26, z: -3.5 };
 
 function newSave(seed) {
-  return { v: 1, seed: seed || (Math.random() * 1e9 | 0), code: null, edits: [], chars: {}, carts: [], drills: [], ways: [], seals: 4, ended: 0, time: 0, reserve: BAL.reserve, sharpFix: 1, created: Date.now(), updated: Date.now() };
+  return { v: 1, seed: seed || (Math.random() * 1e9 | 0), code: null, edits: [], chars: {}, carts: [], drills: [], ways: [], seals: 4, ended: 0, time: 0, reserve: BAL.reserve, sharpFix: 2, created: Date.now(), updated: Date.now() };
 }
 function newChar(name) {
   return {
@@ -16,24 +16,19 @@ function newChar(name) {
 }
 function migrateSave(s) {
   if (!s || typeof s !== 'object') return newSave();
-  const needSharpFix = !s.sharpFix;   // read before the defaults below fill it in
+  const needSharpFix = (s.sharpFix || 0) < 2;   // read before the defaults below fill it in
   const d = newSave(s.seed);
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
   delete s.market; // market prices were removed (v13)
-  // v14+: sharpening is per tool and capped at sharpMax. Under v11-v13 speed came from ALL levels ever bought on a
-  // line (`sharp`), priced 15 × 1.13^level. Once per save (flag `sharpFix`): keep min(levels on the current tool, cap),
-  // and refund every lifetime level above that at the price paid. Players get a message with the amount on join.
+  // v17: sharpening was reworked several times (v11-v16) and old levels ran away. Once per save, every player's
+  // sharpening goes back to 0, with no refund (the owner's call). Players get a message on join.
   if (needSharpFix) {
     for (const n in s.chars || {}) {
-      const c = s.chars[n]; if (!c.sharpT) continue;
-      for (const l in c.sharpT) {
-        const kept = Math.min(c.sharpT[l] || 0, BAL.sharpMax), top = Math.max(c.sharp && c.sharp[l] || 0, c.sharpT[l] || 0);
-        let g = 0; for (let i = kept; i < top; i++) g += 15 * Math.pow(1.13, i);
-        if (g > 0) { c.gold = (c.gold || 0) + g; c.sharpRefund = (c.sharpRefund || 0) + g; }
-        c.sharpT[l] = kept; if (c.sharp) c.sharp[l] = kept;
-      }
+      const c = s.chars[n]; delete c.sharpRefund;
+      for (const o of [c.sharp, c.sharpT]) if (o) for (const l in o) o[l] = 0;
+      c.sharpReset = 1;
     }
-    s.sharpFix = 1;
+    s.sharpFix = 2;
   }
   for (const n in s.chars) { const c = s.chars[n], dc = newChar(n); for (const k in dc) if (c[k] === undefined) c[k] = dc[k]; }
   return s;
@@ -66,7 +61,7 @@ const Host = {
     this.send(pid, { t: 'init', v: GAME_VERSION, seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, ways: this.save.ways });
     this.sendCarts(pid); this.sendDrills(pid);
     this.log(name + ' joined the world.', '#9f9');
-    if (C.sharpRefund) { this.tell(P, '🔧 Sharpening now belongs to the tool you hold (max ' + BAL.sharpMax + ' levels). Levels above that were refunded: +' + fmt(C.sharpRefund) + ' gold.', '#8f8'); delete C.sharpRefund; P.meDirty = true; }
+    if (C.sharpReset) { this.tell(P, '🔧 Sharpening was reworked and everyone was reset to level 0. A newly crafted tool now starts unsharpened.', '#fd8'); delete C.sharpReset; }
     this.teamDirty = true;
     return P;
   },

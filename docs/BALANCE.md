@@ -10,8 +10,8 @@
 | What | Formula | Notes |
 |---|---|---|
 | Tool tier price | `30 × 7^(tier−1) × 1.18^(tiers owned in OTHER lines)` | AdCap-style exponential ladder plus the specialisation tax. The "Jack of All Trades" skill softens the tax. |
-| Sharpening | price `max(15, 0.03 × nextTierPrice (×3 at max)) × 1.15^(levels on this tool)`, effect `×1.08` per level, max 15 levels per tool (×3.17) | The gap filler between tiers. A new tool starts dull, so neither cheap early levels nor endless stacking carry over. |
-| Mining time | `hard × 1.45^(blockTier − toolTier) / 1.08^sharpT / (1 + skill)` | Hand ×3.5. Soft blocks with any tool ×3. Chisel on plain stone ×3. 1–2 tiers under on your own line: `×3 × 2^gap`. Barriers are always strict. |
+| Sharpening | price `20 × 1.8^(levels on this tool)`, same for every tier, effect `×1.035` per level, no cap | Steep growth is the soft cap: bots stop around level 32–35 (×3). A new tool starts at 0, so nothing carries over. |
+| Mining time | `hard × 1.45^(blockTier − toolTier) / 1.035^sharpT / (1 + skill)` | Hand ×3.5. Soft blocks with any tool ×3. Chisel on plain stone ×3. 1–2 tiers under on your own line: `×3 × 2^gap`. Barriers are always strict. |
 | Block value | about ×3.3 per ring (1 → 40,000+) | Signature blocks are worth 3–4× a ring's base. |
 | Level | `L` when lifetime gold ≥ `25 × 1.6^(L−2)` | 1 SP per level, 2 SP per ring discovered, 1 SP per 5 codex entries. |
 | Sale value | `value × (1 + sell + line bonus) × (1 + 2% × codex) × events` | Every unit sells at full price (market drift was removed in v13). |
@@ -33,17 +33,18 @@
   - The reserve curve, plus the time each ring and tool tier is first reached.
 - Open `sim.html` and press Run, or call `simSummary({hours, bots, seed, apm})` in the console. `apm` < 1 simulates slower humans.
 
-## Current results (2026-12-11, v14: reserve 750K, 4 bots, per-tool sharpening capped at 15, no market drift)
+## Current results (2026-12-11, v17: reserve 750K, 4 bots, sharpening 20 × 1.8^level, ×1.035, resets per tool)
 
-| Run | Reserve empty | worst stuckMax (s) |
-|---|---|---|
-| full speed, seed 12345 | 4h34m | 189 |
-| full speed, seed 4242 | 4h31m | 171 |
-| 75% speed, seed 12345 | 4h44m | 102 |
-| 75% speed, seed 99 | 5h24m | 161 |
+| Run | Reserve empty | worst stuckMax (s) | final sharpening levels |
+|---|---|---|---|
+| full speed, seed 12345 | 4h14m | 112 | 32–35 |
+| full speed, seed 4242 | 3h40m | 96 | 32–34 |
+| 75% speed, seed 12345 | 4h08m | 116 | 31–34 |
+| 75% speed, seed 99 | 4h43m | 124 | 32–34 |
+| 75% speed, seed 7 | 5h01m | 92 | 32–35 |
 
 - Run-to-run noise is about ±40 min (bots use Math.random for drops and events), so compare averages, not single runs.
-- Human pace (75%) lands at ~4h45m–5h25m, inside the 4–6 h target. Worst stuck stretch ~3 min.
+- Human pace (75%) averages ~4h37m, inside the 4–6 h target. Full-speed bots dip under 4 h; real players are slower.
 - Mid-game p95 gaps sit around 230–360 s. The occasional long max gap is the bot choosing to save for a tier while sharpening is still affordable, so it isn't true stuck time.
 - **Duo** runs currently stall in the bot model: its barrier-duty logic is too simple. This doesn't mean the game blocks two players. Improving that bot is a good next step.
 
@@ -60,3 +61,4 @@
 7. Sharpening repriced: `15 × 1.13^(levels owned)` instead of `0.025 × next tool × 1.12^(levels this tier)`, because buying levels with a cheap tool and keeping the bonus forever was a loophole. Tried 25/1.15 (6h01 full speed, stuck 204 s), 20/1.14, 15/1.135, 15/1.13, 15/1.12 (no faster: noise), 600K/650K reserve (no clear gain); settled on 15/1.13 with +7%/level.
 8. Market drift removed (v13) at the owner's request: it was too much to think about. Market Sense became Bulk Deals (+10% sell). Full-price sales brought the human-pace average back from ~6h20m to ~5h28m.
 9. v14: sharpening per tool. Level-priced, permanent sharpening (v11) ran away: a player had 84 levels = ×294 speed for 410K gold while the next tool cost 58M, and past the 0.06 s minimum mining time the levels did nothing. Now sharpening belongs to the current tool (resets on craft), max 15 levels (×3.17), priced from the next tier. Old saves (v16 fix, once per save via `save.sharpFix`): each line keeps min(levels on the current tool, 15), and every lifetime level above that (`sharp`, which v11–v13 used for speed) is refunded at the price paid then (15 × 1.13^level), with a message on join. `sharp` no longer counts up. Faster than v13 in the sim (4h31–5h24), because gold goes to tools instead of useless levels.
+10. v17: the owner found the v14 cap (15/15) odd and tier-based prices confusing (a Voidsteel sharpen cost 500× an Iron one at level 0). Sharpening is now priced only by its level on the current tool (20 × 1.8^level), with no cap, ×1.035 per level. Tried 1.35/×1.07 (bots reached level 62–67, ×80) and 1.8/×1.07 or ×1.05 (games 3h40–4h20). Every save is reset to level 0 once, with no refund (owner's call; `save.sharpFix = 2`).

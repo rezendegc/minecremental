@@ -1,7 +1,7 @@
 'use strict';
 // Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
 // friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
-const GAME_VERSION = 16;
+const GAME_VERSION = 17;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
@@ -195,8 +195,8 @@ const BAL = {
   toolBase: 30,          // cost of a Wood tool
   toolGrowth: 7,         // each tier costs ×7 (tuned by sim.html: see docs/BALANCE.md)
   specMul: 1.18,         // each tool tier you own in OTHER lines makes this line ×1.18 pricier (specialise or pay)
-  sharpBase: 0.03,        // sharpen cost = sharpBase × next-tier tool price × sharpGrowth^(levels on your CURRENT tool)
-  sharpGrowth: 1.15, sharpGain: 0.08, sharpMax: 15,  // each level ×1.08 speed, up to 15 levels per tool (×3.2); a new tool starts unsharpened
+  sharpBase: 20,          // sharpen cost = sharpBase × sharpGrowth^(levels on the tool you hold); same for every tool
+  sharpGrowth: 1.8, sharpGain: 0.035,  // each level ×1.035 speed (20 levels ≈ ×2, 30 ≈ ×2.8); a newly crafted tool starts unsharpened, so levels never carry over
   bagBase: 24, bagStep: 12, bagCost: 15, bagGrowth: 1.55,
   walk: 4.3, sprint: 6.2,
   handMul: 3.5,          // hand is 3.5× slower than a tool
@@ -221,8 +221,8 @@ function toolPrice(line, tier, tools) {
   let other = 0; for (const l of LINES) if (l !== line) other += tools[l] || 0;
   return Math.round(BAL.toolBase * Math.pow(BAL.toolGrowth, tier - 1) * Math.pow(BAL.specMul, other));
 }
-// sharpening belongs to the tool you hold: a new tier starts dull (levels reset), priced from that tier, capped at sharpMax.
-function sharpPrice(line, tools, lvl) { const t = tools[line] || 0; if ((lvl || 0) >= BAL.sharpMax) return Infinity; return Math.round(Math.max(15, BAL.sharpBase * toolPrice(line, Math.min(MAX_TIER, t + 1), tools) * (t >= MAX_TIER ? 3 : 1)) * Math.pow(BAL.sharpGrowth, lvl || 0)); }
+// sharpening belongs to the tool you hold: a new tier starts at level 0. The price depends only on that level, not the tier.
+function sharpPrice(line, tools, lvl) { return Math.round(BAL.sharpBase * Math.pow(BAL.sharpGrowth, lvl || 0)); }
 function bagCap(n, bonus) { return Math.round((BAL.bagBase + BAL.bagStep * n) * (1 + bonus)); }
 function bagPrice(n) { return Math.round(BAL.bagCost * Math.pow(BAL.bagGrowth, n) * (1 + n * 0.3)); }
 function levelFor(life) { return life < BAL.levelBase ? 1 : 1 + Math.floor(Math.log(life / BAL.levelBase) / Math.log(BAL.levelGrowth)) + 1; }
