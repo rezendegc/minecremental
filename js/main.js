@@ -3,6 +3,7 @@
 const Main = {
   slot: +(localStorage.getItem('minecremental_slot') || 1),
   init() {
+    $('ver').textContent = 'Version ' + GAME_VERSION + ' — host and friends must match.';
     $('name').value = localStorage.getItem('minecremental_name') || '';
     this.slots();
     $('btnHost').onclick = () => this.host(false);
@@ -40,7 +41,7 @@ const Main = {
   join() {
     const code = ($('code').value || '').trim().toUpperCase(); if (code.length < 4) return $('status').textContent = 'Enter the room code from your host.';
     const name = this.name(); $('status').textContent = 'Connecting to ' + code + '…';
-    Net.join(code, (ok, why) => { if (!ok) { $('status').textContent = why; return; } this.start(); Net.hostConn.send({ t: 'hello', name }); });
+    Net.join(code, (ok, why) => { if (!ok) { $('status').textContent = why; return; } this.start(); Net.send({ t: 'hello', name, v: GAME_VERSION }); });
   },
 
   // ---------- input ----------

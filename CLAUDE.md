@@ -19,8 +19,10 @@ Read before changing anything:
 3. Test in a browser over HTTP (`file://` breaks P2P).
    - This machine blocks `.ps1` script files, so run the server inline: `powershell -NoProfile -Command "$Root=(Get-Location).Path; $Port=8766; Invoke-Expression ((Get-Content -Raw tools/serve.ps1) -replace '^param\([^)]*\)', '')"`. Then open `http://localhost:8766/`.
    - For multiplayer, open a second tab and join with the room code. Background tabs pause their render loop, so front the tab you drive.
-4. Rebuild the single file with `powershell -NoProfile -Command "Invoke-Expression (Get-Content -Raw tools/build.ps1)"`.
-5. Update the docs the change affects.
+4. Before deploying, bump `GAME_VERSION` in `js/data.js`. The build stamps it into the `?v=` script links in `index.html` (so browsers drop cached scripts), and friends on a different version get a clear "version mismatch" message instead of a join loop.
+5. Rebuild the single file with `powershell -NoProfile -Command "Invoke-Expression (Get-Content -Raw tools/build.ps1)"`.
+6. Update the docs the change affects.
+7. Deploy: push `main`, then `git push origin main:gh-pages` (GitHub Pages serves the `gh-pages` branch).
 
 There's no Node or Python on this machine. JS runs in the browser, including the simulator.
 

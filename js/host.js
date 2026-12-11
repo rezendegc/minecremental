@@ -46,7 +46,7 @@ const Host = {
     const P = { pid, num: this.S.nextNum++, name, C, x: pos[0], y: pos[1], z: pos[2], yaw: 0, pitch: 0, dirty: true, meDirty: true, held: 0 };
     this.S.players.set(pid, P);
     for (const Q of this.S.players.values()) Q.dirty = true; // the newcomer needs everyone's position once
-    this.send(pid, { t: 'init', seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, market: this.save.market, ways: this.save.ways });
+    this.send(pid, { t: 'init', v: GAME_VERSION, seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, market: this.save.market, ways: this.save.ways });
     this.sendCarts(pid); this.sendDrills(pid);
     this.log(name + ' joined the world.', '#9f9');
     this.teamDirty = true;
@@ -62,7 +62,7 @@ const Host = {
 
   act(pid, m) {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'hello') return this.join(pid, m.name);
+    if (m.t === 'hello') { if (m.v !== GAME_VERSION) return this.send(pid, { t: 'version', v: GAME_VERSION }); return this.join(pid, m.name); }
     const P = this.S.players.get(pid); if (!P) return;
     const C = P.C;
     switch (m.t) {

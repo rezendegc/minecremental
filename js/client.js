@@ -11,7 +11,9 @@ const Client = {
 
   onMsg(m) {
     switch (m.t) {
+      case 'version': Net.badVersion = m.v; try { Net.hostConn.close(); } catch (_) { } Client.onDisconnect(); break;
       case 'init':
+        if (m.v !== GAME_VERSION) { Net.badVersion = m.v || 'older'; try { Net.hostConn.close(); } catch (_) { } Client.onDisconnect(); break; }
         World.reset(m.seed); World.loadEdits(m.edits); World.sealsLeft = m.seals; this.seals = m.seals;
         if (window.R && R.scene) R.clearChunks();
         Me.num = m.you; Me.name = m.name; [Me.x, Me.y, Me.z] = m.pos; Me.vy = 0; Me.ready = true; Me.spawnWait = 1.5;
@@ -62,7 +64,11 @@ const Client = {
       case 'seal': this.seals = e.left; Sfx.boom(30); UI.banner(e.left ? '💥 A Seal shatters' : '💔 The Heart is exposed', e.left ? e.left + ' seals remain at the edge of the world' : 'Someone must strike it...'); break;
     }
   },
-  onDisconnect() { if (Ending.on) return; UI.disconnected(Net.kicked ? 'You were kicked from the world.' : 'Disconnected from the host.'); },
+  onDisconnect() {
+    if (Ending.on || this.discShown) return;
+    if (Net.badVersion) { this.discShown = true; return UI.disconnected('Version mismatch: the host runs v' + Net.badVersion + ', you run v' + GAME_VERSION + '. Both of you press Ctrl+F5 (or Ctrl+Shift+R) to load the latest game, then join again.'); }
+    UI.disconnected(Net.kicked ? 'You were kicked from the world.' : 'Disconnected from the host.');
+  },
 };
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 

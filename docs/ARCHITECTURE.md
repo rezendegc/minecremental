@@ -104,3 +104,6 @@ Pointer lock asks for raw input (`requestPointerLock({unadjustedMovement: true})
 
 ## Message size limit (`Net.out` / `Net.unsplit`)
 PeerJS's JSON serialization refuses any single message of 16,300 bytes or more ("Message too big for JSON channel"), and the error drops the connection. `init` carries every world edit (about 15 bytes per edit), so a played world goes over this quickly. Every send goes through `Net.out`, which sends a message as-is up to 3000 characters and otherwise as ordered `{t:'_p', i, n, s}` pieces of 3000 characters of its JSON. Both receivers reassemble them in `Net.unsplit` before handling. Never call `conn.send` directly.
+
+## Versioning
+`GAME_VERSION` (top of `js/data.js`) goes in `hello` (friend → host) and `init` (host → friend). A host that gets a different version answers `{t:'version', v}` instead of joining the friend. A friend that gets an `init` with a different version disconnects. Either way the friend sees "Version mismatch … press Ctrl+F5". `tools/build.ps1` stamps the version into `index.html`'s `js/*.js?v=N` links: GitHub Pages lets browsers cache files for 10 minutes, and a plain F5 can keep stale scripts.

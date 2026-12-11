@@ -126,7 +126,7 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
     <div class="row"><input id="code" maxlength="5" placeholder="ROOM CODE"><button id="btnJoin">Join friend</button></div>
     <div class="row small"><button id="btnExport" class="alt">Export save</button><button id="btnImport" class="alt">Import save</button><input type="file" id="file" accept=".json" hidden></div>
     <div id="status"></div>
-    <p class="hint">Best with 4 friends: one hosts (their browser keeps the world and saves it every 10 s), the others join with the room code.</p>
+    <p class="hint">Best with 4 friends: one hosts (their browser keeps the world and saves it every 10 s), the others join with the room code. <span id="ver"></span></p>
   </div>
 </div>
 <div id="game">
@@ -155,6 +155,9 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
 </div>
 <script>
 'use strict';
+// Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
+// friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
+const GAME_VERSION = 10;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
@@ -1453,7 +1456,7 @@ const Host = {
     const P = { pid, num: this.S.nextNum++, name, C, x: pos[0], y: pos[1], z: pos[2], yaw: 0, pitch: 0, dirty: true, meDirty: true, held: 0 };
     this.S.players.set(pid, P);
     for (const Q of this.S.players.values()) Q.dirty = true; // the newcomer needs everyone's position once
-    this.send(pid, { t: 'init', seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, market: this.save.market, ways: this.save.ways });
+    this.send(pid, { t: 'init', v: GAME_VERSION, seed: this.save.seed, edits: World.editList(), you: P.num, name, pos: [P.x, P.y, P.z], seals: World.sealsLeft, ended: this.save.ended, reserve: this.save.reserve, event: this.S.event, market: this.save.market, ways: this.save.ways });
     this.sendCarts(pid); this.sendDrills(pid);
     this.log(name + ' joined the world.', '#9f9');
     this.teamDirty = true;
@@ -1469,7 +1472,7 @@ const Host = {
 
   act(pid, m) {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'hello') return this.join(pid, m.name);
+    if (m.t === 'hello') { if (m.v !== GAME_VERSION) return this.send(pid, { t: 'version', v: GAME_VERSION }); return this.join(pid, m.name); }
     const P = this.S.players.get(pid); if (!P) return;
     const C = P.C;
     switch (m.t) {
@@ -2413,7 +2416,9 @@ const Client = {
 
   onMsg(m) {
     switch (m.t) {
+      case 'version': Net.badVersion = m.v; try { Net.hostConn.close(); } catch (_) { } Client.onDisconnect(); break;
       case 'init':
+        if (m.v !== GAME_VERSION) { Net.badVersion = m.v || 'older'; try { Net.hostConn.close(); } catch (_) { } Client.onDisconnect(); break; }
         World.reset(m.seed); World.loadEdits(m.edits); World.sealsLeft = m.seals; this.seals = m.seals;
         if (window.R && R.scene) R.clearChunks();
         Me.num = m.you; Me.name = m.name; [Me.x, Me.y, Me.z] = m.pos; Me.vy = 0; Me.ready = true; Me.spawnWait = 1.5;
@@ -2464,7 +2469,11 @@ const Client = {
       case 'seal': this.seals = e.left; Sfx.boom(30); UI.banner(e.left ? '💥 A Seal shatters' : '💔 The Heart is exposed', e.left ? e.left + ' seals remain at the edge of the world' : 'Someone must strike it...'); break;
     }
   },
-  onDisconnect() { if (Ending.on) return; UI.disconnected(Net.kicked ? 'You were kicked from the world.' : 'Disconnected from the host.'); },
+  onDisconnect() {
+    if (Ending.on || this.discShown) return;
+    if (Net.badVersion) { this.discShown = true; return UI.disconnected('Version mismatch: the host runs v' + Net.badVersion + ', you run v' + GAME_VERSION + '. Both of you press Ctrl+F5 (or Ctrl+Shift+R) to load the latest game, then join again.'); }
+    UI.disconnected(Net.kicked ? 'You were kicked from the world.' : 'Disconnected from the host.');
+  },
 };
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 
@@ -2988,6 +2997,7 @@ const Ending = {
 const Main = {
   slot: +(localStorage.getItem('minecremental_slot') || 1),
   init() {
+    $('ver').textContent = 'Version ' + GAME_VERSION + ' — host and friends must match.';
     $('name').value = localStorage.getItem('minecremental_name') || '';
     this.slots();
     $('btnHost').onclick = () => this.host(false);
@@ -3025,7 +3035,7 @@ const Main = {
   join() {
     const code = ($('code').value || '').trim().toUpperCase(); if (code.length < 4) return $('status').textContent = 'Enter the room code from your host.';
     const name = this.name(); $('status').textContent = 'Connecting to ' + code + '…';
-    Net.join(code, (ok, why) => { if (!ok) { $('status').textContent = why; return; } this.start(); Net.hostConn.send({ t: 'hello', name }); });
+    Net.join(code, (ok, why) => { if (!ok) { $('status').textContent = why; return; } this.start(); Net.send({ t: 'hello', name, v: GAME_VERSION }); });
   },
 
   // ---------- input ----------

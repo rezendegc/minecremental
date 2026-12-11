@@ -1,4 +1,7 @@
 'use strict';
+// Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
+// friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
+const GAME_VERSION = 10;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
