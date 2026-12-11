@@ -1990,7 +1990,7 @@ const Net = {
       const gone = () => { if (this.conns.get(conn.peer) === conn) { this.conns.delete(conn.peer); this.seen.delete(conn.peer); Host.onLeave(conn.peer); try { conn.close(); } catch (_) { } } };
       conn.gone = gone;
       // 'bye': the friend closed their tab; 'hb': heartbeat only. Any message counts as a sign of life.
-      conn.on('data', d => { this.seen.set(conn.peer, performance.now()); if (d && d.t === 'bye') return gone(); if (d && d.t === 'hb') return; Host.onMsg(conn.peer, d); });
+      conn.on('data', d => { this.seen.set(conn.peer, performance.now()); if (d && d.t === '_p' && !(d = this.unsplit(conn, d))) return; if (d && d.t === 'bye') return gone(); if (d && d.t === 'hb') return; Host.onMsg(conn.peer, d); });
       conn.on('close', gone); conn.on('error', gone);
     });
   },
@@ -2006,7 +2006,7 @@ const Net = {
     peer.on('open', () => {
       const conn = this.hostConn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
       conn.on('open', () => { if (done) return; done = true; clearTimeout(timer); this.online = true; cb(true); });
-      conn.on('data', d => { if (d && d.t === 'bye') return Client.onDisconnect(); if (d && d.t === 'kick') { this.kicked = true; return Client.onDisconnect(); } Client.onMsg(d); });
+      conn.on('data', d => { if (d && d.t === '_p' && !(d = this.unsplit(conn, d))) return; if (d && d.t === 'bye') return Client.onDisconnect(); if (d && d.t === 'kick') { this.kicked = true; return Client.onDisconnect(); } Client.onMsg(d); });
       conn.on('close', () => Client.onDisconnect());
       // heartbeat every 3s so the host notices a friend who vanished without a goodbye (crash, lost network)
       setInterval(() => { if (conn.open) try { conn.send({ t: 'hb' }); } catch (_) { } }, 3000);
@@ -2017,7 +2017,7 @@ const Net = {
   broadcast(m) { for (const id of this.conns.keys()) this.sendTo(id, m); },
   sendTo(id, m) {
     const c = this.conns.get(id); if (!c || !c.open) return;
-    try { c.send(m); this.bytes += m.t === 'init' ? 0 : JSON.stringify(m).length; } catch (e) { console.warn(e); }
+    try { const n = this.out(c, m); if (m.t !== 'init') this.bytes += n; } catch (e) { console.warn(e); }
   },
   // upload meter (host): bytes/second sent to all friends, averaged over 2s. Also drops friends silent for 12s (no heartbeat).
   bytes: 0, meterT: 0, rate: 0, seen: new Map(),
@@ -2031,9 +2031,27 @@ const Net = {
   goodbye() {
     try { if (this.isHost) this.broadcast({ t: 'bye' }); else if (this.hostConn && this.hostConn.open) this.hostConn.send({ t: 'bye' }); } catch (_) { }
   },
+  // PeerJS's JSON channel refuses any single message of 16,300 bytes or more (the world sent to a joining
+  // friend is far bigger once a world has been played), so big messages go as ordered '_p' pieces.
+  // Returns the bytes sent.
+  out(c, m) {
+    const s = JSON.stringify(m);
+    if (s.length <= 3000) { c.send(m); return s.length; }
+    const P = 3000, n = Math.ceil(s.length / P);   // 3000 chars stay under the limit even escaped and multi-byte
+    for (let i = 0; i < n; i++) c.send({ t: '_p', i, n, s: s.slice(i * P, (i + 1) * P) });
+    return s.length;
+  },
+  unsplit(c, d) {
+    if (d.i === 0) c._parts = [];
+    if (!c._parts) return null;              // missed the start: drop
+    c._parts.push(d.s);
+    if (d.i < d.n - 1) return null;
+    const s = c._parts.join(''); c._parts = null;
+    try { return JSON.parse(s); } catch (e) { console.warn('bad split message', e); return null; }
+  },
   send(m) {
     if (this.isHost) Host.act('host', m);
-    else if (this.hostConn && this.hostConn.open) this.hostConn.send(m);
+    else if (this.hostConn && this.hostConn.open) try { this.out(this.hostConn, m); } catch (e) { console.warn(e); }
   },
 };
 

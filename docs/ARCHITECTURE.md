@@ -101,3 +101,6 @@ Key `minecremental_save_v1` for slot 1, `minecremental_save_v1_s<n>` for slots 2
 
 ## Mouse look (`main.js` `input()`)
 Pointer lock asks for raw input (`requestPointerLock({unadjustedMovement: true})`, falling back to the plain call). The `mousemove` handler ignores events in the first 80 ms after locking, and drops a lone event that is over 300 px and over 6× the recent average: browsers sometimes send one bogus jump on a fast flick, which looked like the camera snapping back. Sensitivity multiplies the 0.0025 rad/px base.
+
+## Message size limit (`Net.out` / `Net.unsplit`)
+PeerJS's JSON serialization refuses any single message of 16,300 bytes or more ("Message too big for JSON channel"), and the error drops the connection. `init` carries every world edit (about 15 bytes per edit), so a played world goes over this quickly. Every send goes through `Net.out`, which sends a message as-is up to 3000 characters and otherwise as ordered `{t:'_p', i, n, s}` pieces of 3000 characters of its JSON. Both receivers reassemble them in `Net.unsplit` before handling. Never call `conn.send` directly.

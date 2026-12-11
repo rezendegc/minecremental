@@ -34,6 +34,7 @@ There's no Node or Python on this machine. JS runs in the browser, including the
   - Positions go out about 6.6 times a second, only when they change.
   - Carts animate client-side from one `cartGo` message.
   - Never add per-tick data without measuring it. The host HUD shows the upload rate.
+  - A single PeerJS message must stay under 16,300 bytes. `Net.out` splits bigger ones automatically, so always send through `Net`.
 - **TURN credentials** live in `js/net.js` on purpose, by the owner's choice.
 - **Saves** are in localStorage `minecremental_save_v1` (slot 1) and `_s2`…`_s4`. `migrateSave()` fills missing fields, so keep it forward-compatible.
 - **Headless mode:** `Host.headless = true` is used by the simulator. Keep DOM and network calls out of `Host` except behind the headless guards.
