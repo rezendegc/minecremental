@@ -169,7 +169,7 @@ function interactStep(dt) {
   }
   else if (hit.id === B.lift) h = 'Cart Lift — stack lifts into a column: carts ride between rails beside (or on top of) it';
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
-  else if (b.value) h += ' · ' + fmt(b.value) + 'g';
+  else if (b.value) { const m = Client.market[hit.id] ?? 1; const v = b.value * m; h += ' · ' + (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmt(v)) + 'g' + (m < 0.995 ? ' (market ' + Math.round(m * 100) + '%)' : ''); }
   // a full bag stops mining (anything that would go in the bag)
   const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
   if (full) h = 'Bag full — sell at the Trader (or load a cart)';

@@ -220,12 +220,13 @@ const Host = {
     const near = Math.hypot(P.x - TRADER.x - 0.5, P.z - TRADER.z - 0.5) < 9 && Math.abs(P.y - TRADER.y) < 6;
     if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell.', '#fb8');
     const mul = near ? 1 : st.remote;
-    let total = 0, n = 0;
+    let total = 0, n = 0; this.mLoss = 0;
     for (const k in C.bag) {
       const bid = +k, cnt = C.bag[k], b = BLOCKS[bid]; if (!b.value) continue;
       total += this.sellUnits(P, bid, cnt, st) * mul; n += cnt; delete C.bag[k];
     }
     if (!n) return this.tell(P, 'Nothing to sell. Go mine something!', '#ccc');
+    if (this.mLoss > 0.05 * (total + this.mLoss)) this.tell(P, '📉 Market: ' + Math.round(100 * this.mLoss / (total + this.mLoss)) + '% (' + fmt(this.mLoss) + 'g) lost to falling prices. Selling lots of one block lowers its price for a minute or so. Mix your blocks!', '#fd8');
     this.gainGold(P, total); this.tithe(P, total, st);
     this.fx({ k: 'sold', n: P.num, g: total, c: n });
     P.meDirty = true;
@@ -240,6 +241,7 @@ const Host = {
     const steps = Math.min(cnt, 40), per = cnt / steps;
     for (let i = 0; i < steps; i++) { total += v * m * per; m = Math.max(BAL.market.floor, m - drop * per); }
     this.save.market[bid] = m; this.S.marketDirty = true;
+    this.mLoss = (this.mLoss || 0) + Math.max(0, v * cnt - total);   // gold the market drift cost this sale (shown to the seller)
     if (this.S.event && this.S.event.id === 'rush') total *= 2;
     if (cartMul) total *= cartMul;
     if (C && !C.codex[bid]) { C.codex[bid] = 1; C.codexN++; this.tell(P, '📖 New codex entry: ' + BLOCKS[bid].name + ' (+2% to all sales' + (C.codexN % 5 === 0 ? ', +1 skill point' : '') + ')', '#bdf'); }
@@ -258,7 +260,7 @@ const Host = {
     const st = this.stats(C);
     switch (k) {
       case 'tool': { if (C.tools[line] >= MAX_TIER) return Infinity; let p = toolPrice(line, C.tools[line] + 1, C.tools); if (st.jack) p = toolPrice(line, C.tools[line] + 1, {}) * Math.sqrt(p / toolPrice(line, C.tools[line] + 1, {})); return Math.round(p * this.disc(C)); }
-      case 'sharp': return C.tools[line] ? Math.round(sharpPrice(line, C.tools, C.sharpT[line]) * this.disc(C)) : Infinity;
+      case 'sharp': return C.tools[line] ? Math.round(sharpPrice(line, C.tools, C.sharp[line]) * this.disc(C)) : Infinity;
       case 'bag': return Math.round(bagPrice(C.bagN) * this.disc(C));
       case 'cart': return Math.round(cartPrice(C.cartN) * this.disc(C));
       case 'cartSpd': return Math.round(upPrice(BAL.cartSpdCost, BAL.cartSpdCostG, C.cartSpdL) * this.disc(C));

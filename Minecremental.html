@@ -157,7 +157,7 @@ table.ledger { border-collapse: collapse; width: 100%; font-size: 13px; }
 'use strict';
 // Bump on every deploy: build.ps1 copies it into index.html's ?v= script links (cache busting), and host and
 // friends must match (checked on join), so a stale cached copy gives a clear message instead of a join loop.
-const GAME_VERSION = 10;
+const GAME_VERSION = 11;
 // Minecremental — pure data and formulas. No DOM. Loaded first.
 const SAVE_KEY = 'minecremental_save_v1';
 function saveKeyFor(n) { return n > 1 ? SAVE_KEY + '_s' + n : SAVE_KEY; }
@@ -351,8 +351,8 @@ const BAL = {
   toolBase: 30,          // cost of a Wood tool
   toolGrowth: 7,         // each tier costs ×7 (tuned by sim.html: see docs/BALANCE.md)
   specMul: 1.18,         // each tool tier you own in OTHER lines makes this line ×1.18 pricier (specialise or pay)
-  sharpBase: 0.025,       // sharpen cost = sharpBase × next-tier price × sharpGrowth^(levels bought at this tier)
-  sharpGrowth: 1.12, sharpGain: 0.06,  // each level: ×1.06 speed (compounding)
+  sharpBase: 15,          // sharpen cost = sharpBase × sharpGrowth^(sharpening levels you own on that line); tier doesn't matter
+  sharpGrowth: 1.13, sharpGain: 0.07,  // each level: ×1.07 speed (compounding)
   bagBase: 24, bagStep: 12, bagCost: 15, bagGrowth: 1.55,
   walk: 4.3, sprint: 6.2,
   handMul: 3.5,          // hand is 3.5× slower than a tool
@@ -378,8 +378,9 @@ function toolPrice(line, tier, tools) {
   let other = 0; for (const l of LINES) if (l !== line) other += tools[l] || 0;
   return Math.round(BAL.toolBase * Math.pow(BAL.toolGrowth, tier - 1) * Math.pow(BAL.specMul, other));
 }
-// sharpening: price is relative to the NEXT tier of that tool and climbs ×sharpGrowth per level bought at this tier (resets when you craft a tier); the speed bonus is permanent and compounds.
-function sharpPrice(line, tools, lvlThisTier) { const t = tools[line] || 0; return Math.round(Math.max(15, BAL.sharpBase * toolPrice(line, Math.min(MAX_TIER, t + 1), tools) * (t >= MAX_TIER ? 3 : 1)) * Math.pow(BAL.sharpGrowth, lvlThisTier)); }
+// sharpening: the price depends only on how many levels that line already has (not on the tool tier), so buying early
+// with a cheap tool saves nothing. The speed bonus is permanent and compounds.
+function sharpPrice(line, tools, levels) { return Math.round(BAL.sharpBase * Math.pow(BAL.sharpGrowth, levels || 0)); }
 function bagCap(n, bonus) { return Math.round((BAL.bagBase + BAL.bagStep * n) * (1 + bonus)); }
 function bagPrice(n) { return Math.round(BAL.bagCost * Math.pow(BAL.bagGrowth, n) * (1 + n * 0.3)); }
 function levelFor(life) { return life < BAL.levelBase ? 1 : 1 + Math.floor(Math.log(life / BAL.levelBase) / Math.log(BAL.levelGrowth)) + 1; }
@@ -456,7 +457,7 @@ sk('c6', 'Steady Hand', 2, 6, 1, 4, { val_c: 0.6 }, ['c3', 'c4'], 'KEYSTONE: eve
 sk('m1', 'Haggler', -2, 0, 5, 1, { sell: 0.05 }, ['root'], '+5% sell price.');
 sk('m2', 'Pocket Space', -4, 0, 5, 1, { bag: 0.15 }, ['m1'], '+15% bag capacity.');
 sk('m3', 'Coupon Clipper', -3, 1, 3, 2, { disc: 0.05 }, ['m1'], '-5% gold costs.');
-sk('m4', 'Market Sense', -5, 1, 1, 2, { market: 0.5 }, ['m2', 'm3'], 'Your sales push market prices down only half as much.');
+sk('m4', 'Market Sense', -5, 1, 1, 2, { market: 0.5 }, ['m2', 'm3'], 'Selling a lot of one block type lowers its price for a while (aim at a block to see its market %). Your sales push it down only half as much.');
 sk('m5', 'Pocket Merchant', -6, 0, 1, 3, { remote: 0.6 }, ['m2'], 'Sell from anywhere (press V) for 60% of the price.');
 sk('m6', 'Hoarder', -7, -1, 1, 5, { bag: 1, sell: -0.1 }, ['m4', 'm5'], 'KEYSTONE: double bag, -10% prices.', 'm7');
 sk('m7', 'Tycoon', -7, 1, 1, 5, { sell: 0.3 }, ['m4', 'm5'], 'KEYSTONE: +30% sell price.', 'm6');
@@ -1630,12 +1631,13 @@ const Host = {
     const near = Math.hypot(P.x - TRADER.x - 0.5, P.z - TRADER.z - 0.5) < 9 && Math.abs(P.y - TRADER.y) < 6;
     if (!near && !(remote && st.remote)) return this.tell(P, 'Walk to the Trader at spawn to sell.', '#fb8');
     const mul = near ? 1 : st.remote;
-    let total = 0, n = 0;
+    let total = 0, n = 0; this.mLoss = 0;
     for (const k in C.bag) {
       const bid = +k, cnt = C.bag[k], b = BLOCKS[bid]; if (!b.value) continue;
       total += this.sellUnits(P, bid, cnt, st) * mul; n += cnt; delete C.bag[k];
     }
     if (!n) return this.tell(P, 'Nothing to sell. Go mine something!', '#ccc');
+    if (this.mLoss > 0.05 * (total + this.mLoss)) this.tell(P, '📉 Market: ' + Math.round(100 * this.mLoss / (total + this.mLoss)) + '% (' + fmt(this.mLoss) + 'g) lost to falling prices. Selling lots of one block lowers its price for a minute or so. Mix your blocks!', '#fd8');
     this.gainGold(P, total); this.tithe(P, total, st);
     this.fx({ k: 'sold', n: P.num, g: total, c: n });
     P.meDirty = true;
@@ -1650,6 +1652,7 @@ const Host = {
     const steps = Math.min(cnt, 40), per = cnt / steps;
     for (let i = 0; i < steps; i++) { total += v * m * per; m = Math.max(BAL.market.floor, m - drop * per); }
     this.save.market[bid] = m; this.S.marketDirty = true;
+    this.mLoss = (this.mLoss || 0) + Math.max(0, v * cnt - total);   // gold the market drift cost this sale (shown to the seller)
     if (this.S.event && this.S.event.id === 'rush') total *= 2;
     if (cartMul) total *= cartMul;
     if (C && !C.codex[bid]) { C.codex[bid] = 1; C.codexN++; this.tell(P, '📖 New codex entry: ' + BLOCKS[bid].name + ' (+2% to all sales' + (C.codexN % 5 === 0 ? ', +1 skill point' : '') + ')', '#bdf'); }
@@ -1668,7 +1671,7 @@ const Host = {
     const st = this.stats(C);
     switch (k) {
       case 'tool': { if (C.tools[line] >= MAX_TIER) return Infinity; let p = toolPrice(line, C.tools[line] + 1, C.tools); if (st.jack) p = toolPrice(line, C.tools[line] + 1, {}) * Math.sqrt(p / toolPrice(line, C.tools[line] + 1, {})); return Math.round(p * this.disc(C)); }
-      case 'sharp': return C.tools[line] ? Math.round(sharpPrice(line, C.tools, C.sharpT[line]) * this.disc(C)) : Infinity;
+      case 'sharp': return C.tools[line] ? Math.round(sharpPrice(line, C.tools, C.sharp[line]) * this.disc(C)) : Infinity;
       case 'bag': return Math.round(bagPrice(C.bagN) * this.disc(C));
       case 'cart': return Math.round(cartPrice(C.cartN) * this.disc(C));
       case 'cartSpd': return Math.round(upPrice(BAL.cartSpdCost, BAL.cartSpdCostG, C.cartSpdL) * this.disc(C));
@@ -2574,7 +2577,7 @@ function interactStep(dt) {
   }
   else if (hit.id === B.lift) h = 'Cart Lift — stack lifts into a column: carts ride between rails beside (or on top of) it';
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
-  else if (b.value) h += ' · ' + fmt(b.value) + 'g';
+  else if (b.value) { const m = Client.market[hit.id] ?? 1; const v = b.value * m; h += ' · ' + (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : fmt(v)) + 'g' + (m < 0.995 ? ' (market ' + Math.round(m * 100) + '%)' : ''); }
   // a full bag stops mining (anything that would go in the bag)
   const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
   if (full) h = 'Bag full — sell at the Trader (or load a cart)';

@@ -10,8 +10,8 @@
 | What | Formula | Notes |
 |---|---|---|
 | Tool tier price | `30 × 7^(tier−1) × 1.18^(tiers owned in OTHER lines)` | AdCap-style exponential ladder plus the specialisation tax. The "Jack of All Trades" skill softens the tax. |
-| Sharpening | price `0.025 × nextTierPrice × 1.12^(levels bought this tier)`, effect `×1.06` speed per level (compounding, permanent) | The gap filler: about 15 cheap steps between tiers. The price counter resets when you craft a tier. |
-| Mining time | `hard × 1.45^(blockTier − toolTier) / 1.06^sharp / (1 + skill)` | Hand ×3.5. Soft blocks with any tool ×3. Chisel on plain stone ×3. 1–2 tiers under on your own line: `×3 × 2^gap`. Barriers are always strict. |
+| Sharpening | price `15 × 1.13^(levels owned on that line)`, effect `×1.07` speed per level (compounding, permanent) | The gap filler. Price depends only on levels owned, not tool tier, so stacking levels with a cheap tool is no loophole. Bots reach tier 8 with ~100 levels. |
+| Mining time | `hard × 1.45^(blockTier − toolTier) / 1.07^sharp / (1 + skill)` | Hand ×3.5. Soft blocks with any tool ×3. Chisel on plain stone ×3. 1–2 tiers under on your own line: `×3 × 2^gap`. Barriers are always strict. |
 | Block value | about ×3.3 per ring (1 → 40,000+) | Signature blocks are worth 3–4× a ring's base. |
 | Level | `L` when lifetime gold ≥ `25 × 1.6^(L−2)` | 1 SP per level, 2 SP per ring discovered, 1 SP per 5 codex entries. |
 | Sale value | `value × (1 + sell + line bonus) × (1 + 2% × codex) × market × events` | Each unit sold lowers that block's market price by 0.25% (floor 45%). Prices recover 1.2%/s. |
@@ -33,17 +33,20 @@
   - The reserve curve, plus the time each ring and tool tier is first reached.
 - Open `sim.html` and press Run, or call `simSummary({hours, bots, seed, apm})` in the console. `apm` < 1 simulates slower humans.
 
-## Current results (2026-12-11, reserve 750K, 4 bots, one per line, no recall)
+## Current results (2026-12-11, reserve 750K, 4 bots, one per line, sharpening priced by levels)
 
-| Run | Reserve empty | stuckMax per bot (s) |
+| Run | Reserve empty | worst stuckMax (s) |
 |---|---|---|
-| full speed, seed 12345 | 5h49m | 98, 42, 101, 130 |
-| 75% speed (humans), seed 12345 | 5h19m | 150, 103, 54, 139 |
-| full speed, seed 4242 | 5h14m | 88, 60, 60, 168 |
-| 75% speed, seed 99 | 5h38m | 88, 78, 124, 85 |
+| full speed, seed 12345 | 5h28m | 129 |
+| full speed, seed 4242 | 5h27m | 128 |
+| full speed, seed 7 | 5h42m | 113 |
+| 75% speed, seed 12345 | 5h35m | 108 |
+| 75% speed, seed 7 | 6h25m | 122 |
+| 75% speed, seed 99 | 7h05m | 100 |
 
-- Run-to-run noise is about ±30 min (bots use Math.random for drops and events), so 75% speed can finish before full speed.
-- Before recall was removed: full speed 4h52m, 75% 5h22m–5h38m, 60% 7h41m, solo ~12h24m. Expect solo and slow groups to take somewhat longer now.
+- Run-to-run noise is about ±40 min (bots use Math.random for drops and events), so compare averages, not single runs.
+- Human pace (75%) now averages ~6h20m, slightly over the 4–6 h target. The old per-tier pricing averaged ~5h26m on the same setups, mostly thanks to ~20 cheap levels right after the last tier (the loophole). A 600K or 650K reserve did not shorten it measurably.
+- No bot is stuck longer than ~2.3 min (was up to 3 min).
 - Mid-game p95 gaps sit around 230–360 s. The occasional long max gap is the bot choosing to save for a tier while sharpening is still affordable, so it isn't true stuck time.
 - **Duo** runs currently stall in the bot model: its barrier-duty logic is too simple. This doesn't mean the game blocks two players. Improving that bot is a good next step.
 
@@ -57,3 +60,4 @@
 4. Bot artifacts fixed: re-digging the same site, over-sharpening, and selling only on a full 300-slot bag.
 5. Tool growth swept over 4.2 → 5.0 → 5.5 → 7.0. At 7.0 progression spreads to about 3.5 h and the reserve to about 5 h.
 6. Recall removed and mining blocked on a full bag (no block is lost to a full bag). Bots now sell early only when the bag is at least half full. Reserve end moved from ~4h52m to ~5h15m–5h50m at full speed; reserve kept at 750K. A 450K reserve test was not shorter (within noise), so the reserve isn't the lever here.
+7. Sharpening repriced: `15 × 1.13^(levels owned)` instead of `0.025 × next tool × 1.12^(levels this tier)`, because buying levels with a cheap tool and keeping the bonus forever was a loophole. Tried 25/1.15 (6h01 full speed, stuck 204 s), 20/1.14, 15/1.135, 15/1.13, 15/1.12 (no faster: noise), 600K/650K reserve (no clear gain); settled on 15/1.13 with +7%/level.
