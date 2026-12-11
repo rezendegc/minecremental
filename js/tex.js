@@ -15,7 +15,7 @@ const TEX_NAMES = [
   'barrier_basalt', 'barrier_crystal', 'barrier_frost', 'barrier_glass', 'barrier_obsidian', 'barrier_void',
   'trader_top', 'trader_side', 'rail', 'lift', 'tnt_top', 'tnt_side', 'drill_top', 'drill_side', 'waystone_top',
   'waystone_side', 'treasure_top', 'treasure_side', 'meteorite', 'heart', 'seal_a', 'seal_p', 'seal_s', 'seal_c',
-  'planks', 'cobble', 'glass', 'lantern', 'amber',
+  'planks', 'cobble', 'glass', 'lantern', 'amber', 'rail_curve',
   'crack0', 'crack1', 'crack2', 'crack3', 'crack4', 'crack5', 'crack6', 'crack7', 'crack8', 'crack9'
 ];
 
@@ -461,6 +461,19 @@ const _G = {
     for (let y = 0; y < 16; y++) {
       [3, 4, 11, 12].forEach(function (x) { _px(t, x, y, _sh('#9a9ea6', ((x === 3 || x === 11) ? 1.15 : 0.7) * (1 + (r() - 0.5) * 0.08))); });
     }
+  },
+  // quarter-circle rail joining the bottom edge and the right edge (pivot at the bottom-right corner)
+  rail_curve: function (t, r) {
+    _each(function (x, y) {
+      const dx = 16 - (x + 0.5), dy = 16 - (y + 0.5), d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+      // ties: short radial planks every 22.5 degrees, spanning the track
+      const tie = Math.abs(((a / (Math.PI / 8)) % 1 + 1) % 1 - 0.5) > 0.32;
+      if (tie && d > 2.5 && d < 14.5) _px(t, x, y, _sh('#8a5a2a', 1 + (r() - 0.5) * 0.14));
+    });
+    _each(function (x, y) {
+      const d = Math.hypot(16 - (x + 0.5), 16 - (y + 0.5));
+      if (Math.abs(d - 12.5) < 1 || Math.abs(d - 4.5) < 1) _px(t, x, y, _sh('#9a9ea6', (d % 8 > 4 ? 1.15 : 0.8) * (1 + (r() - 0.5) * 0.08)));
+    });
   },
   lift: function (t, r) {
     for (let y = 0; y < 16; y++) {

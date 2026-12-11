@@ -132,6 +132,7 @@ const Host = {
     const C = P.C, bid = World.get(x, y, z);
     if (!bid || !this.reach(P, x, y, z, 8)) return this.fix(P, x, y, z);
     if (this.mineTimeFor(C, bid) === Infinity) return this.fix(P, x, y, z);
+    if (bid === B.rail && this.save.carts.some(c => c.x === x && c.y === y && c.z === z)) { this.tell(P, 'A cart sits on this rail. Shift+right-click the cart to pick it up first.', '#fb8'); return this.fix(P, x, y, z); }
     if (needsBagSpace(bid) && this.bagUsed(C) >= this.bagMax(C)) { this.tell(P, 'Bag full! Sell at the Trader.', '#f88'); return this.fix(P, x, y, z); }
     const st = this.stats(C), b = BLOCKS[bid];
     if (bid === B.heart) return this.theEnd(P);

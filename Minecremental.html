@@ -528,7 +528,7 @@ const TEX_NAMES = [
   'barrier_basalt', 'barrier_crystal', 'barrier_frost', 'barrier_glass', 'barrier_obsidian', 'barrier_void',
   'trader_top', 'trader_side', 'rail', 'lift', 'tnt_top', 'tnt_side', 'drill_top', 'drill_side', 'waystone_top',
   'waystone_side', 'treasure_top', 'treasure_side', 'meteorite', 'heart', 'seal_a', 'seal_p', 'seal_s', 'seal_c',
-  'planks', 'cobble', 'glass', 'lantern', 'amber',
+  'planks', 'cobble', 'glass', 'lantern', 'amber', 'rail_curve',
   'crack0', 'crack1', 'crack2', 'crack3', 'crack4', 'crack5', 'crack6', 'crack7', 'crack8', 'crack9'
 ];
 
@@ -974,6 +974,19 @@ const _G = {
     for (let y = 0; y < 16; y++) {
       [3, 4, 11, 12].forEach(function (x) { _px(t, x, y, _sh('#9a9ea6', ((x === 3 || x === 11) ? 1.15 : 0.7) * (1 + (r() - 0.5) * 0.08))); });
     }
+  },
+  // quarter-circle rail joining the bottom edge and the right edge (pivot at the bottom-right corner)
+  rail_curve: function (t, r) {
+    _each(function (x, y) {
+      const dx = 16 - (x + 0.5), dy = 16 - (y + 0.5), d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+      // ties: short radial planks every 22.5 degrees, spanning the track
+      const tie = Math.abs(((a / (Math.PI / 8)) % 1 + 1) % 1 - 0.5) > 0.32;
+      if (tie && d > 2.5 && d < 14.5) _px(t, x, y, _sh('#8a5a2a', 1 + (r() - 0.5) * 0.14));
+    });
+    _each(function (x, y) {
+      const d = Math.hypot(16 - (x + 0.5), 16 - (y + 0.5));
+      if (Math.abs(d - 12.5) < 1 || Math.abs(d - 4.5) < 1) _px(t, x, y, _sh('#9a9ea6', (d % 8 > 4 ? 1.15 : 0.8) * (1 + (r() - 0.5) * 0.08)));
+    });
   },
   lift: function (t, r) {
     for (let y = 0; y < 16; y++) {
@@ -1526,6 +1539,7 @@ const Host = {
     const C = P.C, bid = World.get(x, y, z);
     if (!bid || !this.reach(P, x, y, z, 8)) return this.fix(P, x, y, z);
     if (this.mineTimeFor(C, bid) === Infinity) return this.fix(P, x, y, z);
+    if (bid === B.rail && this.save.carts.some(c => c.x === x && c.y === y && c.z === z)) { this.tell(P, 'A cart sits on this rail. Shift+right-click the cart to pick it up first.', '#fb8'); return this.fix(P, x, y, z); }
     if (needsBagSpace(bid) && this.bagUsed(C) >= this.bagMax(C)) { this.tell(P, 'Bag full! Sell at the Trader.', '#f88'); return this.fix(P, x, y, z); }
     const st = this.stats(C), b = BLOCKS[bid];
     if (bid === B.heart) return this.theEnd(P);
@@ -2127,7 +2141,7 @@ const R = {
       const id = a[(y * CH + lz) * CH + lx]; if (!id) continue;
       const b = BLOCKS[id], x = x0 + lx, z = z0 + lz, M = b.trans || b.rail || b.lift ? T : O;
       if (b.plant) { this.cross(M, x, y, z, uv(b.tex[1])); continue; }
-      if (b.rail) { this.flat(M, x, y, z, uv(b.tex[0])); continue; }
+      if (b.rail) { this.rail(M, x, y, z, uv, get); continue; }
       for (let f = 0; f < 6; f++) {
         const [dx, dy, dz] = FACES[f].n, nb = get(x + dx, y + dy, z + dz);
         if (nb && (opq(nb) || (nb === id && b.trans))) continue;
@@ -2175,10 +2189,38 @@ const R = {
       M.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   },
-  flat(M, x, y, z, t) {
+  // rail shape from its neighbours: straight, curve or ramp (a rail one block up in a straight direction)
+  rail(M, x, y, z, uv, get) {
+    const isR = id => id && (BLOCKS[id].rail || BLOCKS[id].lift);
+    // N, E, S, W
+    const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], c = [0, 0, 0, 0], up = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) {
+      const [dx, dz] = D[i];
+      if (isR(get(x + dx, y, z + dz))) c[i] = 1;
+      else if (isR(get(x + dx, y + 1, z + dz))) c[i] = up[i] = 1;
+      else if (isR(get(x + dx, y - 1, z + dz))) c[i] = 1;
+    }
+    const ns = c[0] || c[2], ew = c[1] || c[3];
+    // curves: texture joins image-bottom + image-right; rotation k puts them at (S,E) (W,S) (N,W) (E,N)
+    if (ns && ew && !(c[0] && c[2]) && !(c[1] && c[3])) {
+      const k = c[2] && c[1] ? 0 : c[3] && c[2] ? 1 : c[0] && c[3] ? 2 : 3;
+      return this.flat(M, x, y, z, uv('rail_curve'), k);
+    }
+    // straight: along z unless only east/west neighbours (or a full east-west line)
+    const alongX = ew && !(c[0] && c[2]) && (!ns || (c[1] && c[3]));
+    const lift = alongX ? (up[1] ? 1 : up[3] ? 3 : -1) : (up[0] ? 0 : up[2] ? 2 : -1);
+    this.flat(M, x, y, z, uv('rail'), alongX ? 1 : 0, lift);
+  },
+  // flat quad on top of a cell; k = quarter turns of the texture; rise = side (0 N,1 E,2 S,3 W) raised one block (ramp)
+  flat(M, x, y, z, t, k = 0, rise = -1) {
     const base = M.p.length / 3, h = y + 0.06;
-    M.p.push(x, h, z + 1, x + 1, h, z + 1, x + 1, h, z, x, h, z);
-    M.u.push(t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]); M.c.push(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
+    // vertices: SW, SE, NE, NW
+    const hs = [h, h, h, h], side = [[2, 3], [1, 2], [0, 1], [0, 3]];
+    if (rise >= 0) for (const v of side[rise]) hs[v] += 1;
+    M.p.push(x, hs[0], z + 1, x + 1, hs[1], z + 1, x + 1, hs[2], z, x, hs[3], z);
+    const C = [[t[0], t[1]], [t[2], t[1]], [t[2], t[3]], [t[0], t[3]]];
+    for (let i = 0; i < 4; i++) M.u.push(...C[(i + k) % 4]);
+    M.c.push(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
     M.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
   },
   // load / unload chunks around the camera, a few per frame (closest first)
@@ -2486,20 +2528,33 @@ function interactStep(dt) {
   R.sel.visible = true; R.sel.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
   const b = BLOCKS[hit.id], t = myMineTime(hit.id);
   // hint line under the crosshair
-  let h = b.name;
+  let h = b.name, cartRail = false, warn = false;
   if (hit.id === B.trader) h = 'Trader — right-click to sell your bag';
   else if (hit.id === B.tnt) h = 'TNT — left-click to light';
   else if (hit.id === B.drill) { const d = Client.drills.find(d => d[2] === hit.x && d[3] === hit.y && d[4] === hit.z); h = 'Auto-Drill' + (d ? ' (' + d[1] + ')' : '') + ' — right-click to collect'; }
-  else if (hit.id === B.rail) { const c = [...R.carts.values()].find(c => !c.dir && c.home[0] === hit.x && c.home[1] === hit.y && c.home[2] === hit.z); h = c ? 'Cart (' + c.owner + ', ' + (c.n || 0) + ' blocks) — right-click: load & send · shift+right-click: pick up' : 'Rail — right-click with a cart to place it'; }
+  else if (hit.id === B.rail) {
+    const c = [...R.carts.values()].find(c => c.home[0] === hit.x && c.home[1] === hit.y && c.home[2] === hit.z);
+    if (c && c.dir) { h = 'Cart (' + c.owner + ') — on a trip, it comes back here'; cartRail = true; }
+    else if (c) {
+      cartRail = true;
+      // route check (cached; rails can change)
+      const k = hit.x + ',' + hit.y + ',' + hit.z;
+      if (Me.routeKey !== k || performance.now() - (Me.routeAt || 0) > 1000) { Me.routeKey = k; Me.routeAt = performance.now(); const p = Host.cartPath(hit.x, hit.y, hit.z); Me.route = p ? p.len : 0; }
+      h = Me.route ? 'Cart (' + c.owner + ', ' + (c.n || 0) + ' blocks · route ' + Me.route + ' blocks) — right-click: load your bag & send · shift+right-click: pick up'
+        : 'Cart (' + c.owner + ') — ⚠ its rails don\'t reach the Trader yet: end a rail within 3 blocks of it · shift+right-click: pick up';
+      warn = !Me.route;
+    } else h = UI.hotItem() === CART_ITEM ? 'Rail — right-click to put your cart here' : 'Rail' + (Me.C.items[CART_ITEM] > 0 ? ' — select your cart in the hotbar, then right-click here' : '');
+  }
+  else if (hit.id === B.lift) h = 'Cart Lift — stack lifts into a column: carts ride between rails beside (or on top of) it';
   else if (t === Infinity) { h += b.tool === 'x' ? '' : ' — needs ' + TIER_NAME[b.tier] + ' ' + LINE_NAME[b.tool]; }
   else if (b.value) h += ' · ' + fmt(b.value) + 'g';
   // a full bag stops mining (anything that would go in the bag)
   const full = t < Infinity && needsBagSpace(hit.id) && Object.values(Me.C.bag).reduce((a, n) => a + n, 0) >= Me.bagMax;
   if (full) h = 'Bag full — sell at the Trader (or load a cart)';
-  UI.hint(h, (t === Infinity && b.tool !== 'x') || full);
+  UI.hint(h, (t === Infinity && b.tool !== 'x') || full || warn);
   const key = hit.x + ',' + hit.y + ',' + hit.z;
   if (Me.mouse.l && hit.id === B.tnt) { Me.mouse.l = false; Net.send({ t: 'ignite', x: hit.x, y: hit.y, z: hit.z }); return; }
-  if (Me.mouse.l && t < Infinity && !full) {
+  if (Me.mouse.l && t < Infinity && !full && !cartRail) {   // the rail under a cart can't be mined
     if (Me.mineKey !== key) { Me.mineKey = key; Me.mineProg = 0; }
     Me.mineProg += dt / t;
     Me.digSfx = (Me.digSfx || 0) - dt; if (Me.digSfx <= 0) { Me.digSfx = 0.22; Sfx.dig(b.tool, 0.25); }
@@ -2520,13 +2575,17 @@ function rightClick(shift) {
   if (hit.id === B.drill) { const d = Client.drills.find(d => d[2] === hit.x && d[3] === hit.y && d[4] === hit.z); if (d) return Net.send({ t: 'drillTake', id: d[0] }); }
   if (hit.id === B.waystone) return UI.open('ways');
   if (hit.id === B.rail) {
-    const c = [...R.carts.values()].find(c => !c.dir && c.home[0] === hit.x && c.home[1] === hit.y && c.home[2] === hit.z);
+    const c = [...R.carts.values()].find(c => c.home[0] === hit.x && c.home[1] === hit.y && c.home[2] === hit.z);
+    if (c && c.dir) return UI.toast('That cart is on a trip. It comes back here.', '#ccc');
     if (c) return Net.send({ t: shift ? 'cartTake' : 'cartGo', id: c.id });
     if (Me.C.items[CART_ITEM] > 0 && UI.hotItem() === CART_ITEM) return Net.send({ t: 'cartPlace', x: hit.x, y: hit.y, z: hit.z });
   }
-  const sel = UI.hotItem(); if (!sel || sel === CART_ITEM) return;
+  const sel = UI.hotItem();
+  if (sel === CART_ITEM) return UI.toast('Carts go on rails: aim at a rail and right-click.', '#fb8');
+  if (!sel) return;
   const px = hit.x + hit.nx, py = hit.y + hit.ny, pz = hit.z + hit.nz;
   const cur = World.get(px, py, pz); if (cur && !BLOCKS[cur].plant) return;
+  if (BLOCKS[sel].rail) { const below = World.get(px, py - 1, pz); if (!below || !(BLOCKS[below].solid || BLOCKS[below].lift)) return UI.toast('Rails need solid ground (or a Cart Lift) under them.', '#fb8'); }
   // don't place inside yourself
   if (BLOCKS[sel].solid && px === Math.floor(Me.x) && pz === Math.floor(Me.z) && (py === Math.floor(Me.y) || py === Math.floor(Me.y + 1))) return;
   if (py > BUILD_MAX) return UI.toast('Too high to build here', '#f88');
@@ -2650,7 +2709,7 @@ const UI = {
       h += '<div class="card"><div><b>Cart Speed</b><br><small>' + P.spd.toFixed(1) + ' blocks/s</small></div>' + this.btn('Upgrade', P.cartSpd, { t: 'buy', k: 'cartSpd' }) + '</div>';
       h += '<div class="card"><div><b>Cart Capacity</b><br><small>' + P.cap + ' blocks</small></div>' + this.btn('Upgrade', P.cartCap, { t: 'buy', k: 'cartCap' }) + '</div>';
       h += '<div class="card"><div><b>Rails ×16</b></div>' + this.btn('Buy', P.rail, { t: 'buy', k: 'rail' }) + '</div>';
-      h += '<div class="card"><div><b>Cart Lifts ×4</b><br><small>Stack them to carry carts straight up or down. You can climb them too (space/shift).</small></div>' + this.btn('Buy', P.lift, { t: 'buy', k: 'lift' }) + '</div>';
+      h += '<div class="card"><div><b>Cart Lifts ×4</b><br><small>An elevator for carts. Stack lifts in a column (from a mine shaft up to the surface). A cart rides it from a rail beside any lift (or on top of the column) to a rail beside another lift. You can climb lifts too (space/shift).</small></div>' + this.btn('Buy', P.lift, { t: 'buy', k: 'lift' }) + '</div>';
       h += '<div class="card"><div><b>Auto-Drill</b> <small>(' + C.drillN + ' owned)</small><br><small>Place on a block (ores!) to mine it forever. Feeds an idle cart on a rail next to it.</small></div>' + this.btn('Buy', P.drill, { t: 'buy', k: 'drill' }) + '</div>';
       if (C.drillN) h += '<div class="card"><div><b>Drill Speed</b><br><small>level ' + C.drillL + '</small></div>' + this.btn('Upgrade', P.drillRate, { t: 'buy', k: 'drillRate' }) + '</div>';
     }
@@ -2734,7 +2793,7 @@ const UI = {
       '<p><b>Hand</b> mines dirt, grass, logs and leaves (slowly). <b>Axe</b>: wood. <b>Pickaxe</b>: stone & ores. <b>Shovel</b>: dirt, sand, gravel, snow, ash. <b>Chisel</b>: crystals, mushrooms, ice, fossils, flowers.</p>' +
       '<p>The world is made of <b>rings</b>. Between rings stand walls up to the sky that only one tool line can cut: Thornwood (Axe), Compacted Dune (Shovel), Basalt (Pickaxe), Crystal Thicket (Chisel)… Each player should specialise. Once someone cuts a tunnel, everyone can walk through.</p>' +
       '<p><b>World Reserve:</b> the world only holds so many blocks. Every block anyone sells counts down. When it reaches zero… well. There\'s also a red beam at the far edge of the world.</p>' +
-      '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Lifts carry carts vertically. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
+      '<p><b>Automation:</b> buy a cart, lay rails from your mine to within 3 blocks of the Trader, place the cart on a rail (select it in the hotbar, right-click the rail) and right-click the cart to load your bag and send it. Aim at a cart to see whether its route reaches the Trader. Rails connect sideways and up or down one block, and turn corners by themselves. <b>Cart Lifts</b> are elevators: stack them in a column, and a cart rides from a rail beside (or on top of) one lift to a rail beside another. Shift+right-click picks a cart up; the rail under a cart can\'t be broken until you do. Auto-Drills placed next to the cart\'s rail feed it forever.</p>' +
       '<p><b>Keys:</b> WASD move · Space jump · Shift sprint · 1-9 / wheel hotbar · Right-click place/use · B shop · K skills · L ledger · C codex · M map · F waystones · V sell remotely (skill) · T / Enter chat · H help · Esc close / pause (mouse sensitivity slider is on the pause screen)</p>' +
       '<p><b>Surprises:</b> golden blocks, buried treasure, random events, team combos (mine at the same time as friends for bonus gold), market prices that drift…</p></div>';
   },

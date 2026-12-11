@@ -86,7 +86,7 @@ const R = {
       const id = a[(y * CH + lz) * CH + lx]; if (!id) continue;
       const b = BLOCKS[id], x = x0 + lx, z = z0 + lz, M = b.trans || b.rail || b.lift ? T : O;
       if (b.plant) { this.cross(M, x, y, z, uv(b.tex[1])); continue; }
-      if (b.rail) { this.flat(M, x, y, z, uv(b.tex[0])); continue; }
+      if (b.rail) { this.rail(M, x, y, z, uv, get); continue; }
       for (let f = 0; f < 6; f++) {
         const [dx, dy, dz] = FACES[f].n, nb = get(x + dx, y + dy, z + dz);
         if (nb && (opq(nb) || (nb === id && b.trans))) continue;
@@ -134,10 +134,38 @@ const R = {
       M.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   },
-  flat(M, x, y, z, t) {
+  // rail shape from its neighbours: straight, curve or ramp (a rail one block up in a straight direction)
+  rail(M, x, y, z, uv, get) {
+    const isR = id => id && (BLOCKS[id].rail || BLOCKS[id].lift);
+    // N, E, S, W
+    const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], c = [0, 0, 0, 0], up = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) {
+      const [dx, dz] = D[i];
+      if (isR(get(x + dx, y, z + dz))) c[i] = 1;
+      else if (isR(get(x + dx, y + 1, z + dz))) c[i] = up[i] = 1;
+      else if (isR(get(x + dx, y - 1, z + dz))) c[i] = 1;
+    }
+    const ns = c[0] || c[2], ew = c[1] || c[3];
+    // curves: texture joins image-bottom + image-right; rotation k puts them at (S,E) (W,S) (N,W) (E,N)
+    if (ns && ew && !(c[0] && c[2]) && !(c[1] && c[3])) {
+      const k = c[2] && c[1] ? 0 : c[3] && c[2] ? 1 : c[0] && c[3] ? 2 : 3;
+      return this.flat(M, x, y, z, uv('rail_curve'), k);
+    }
+    // straight: along z unless only east/west neighbours (or a full east-west line)
+    const alongX = ew && !(c[0] && c[2]) && (!ns || (c[1] && c[3]));
+    const lift = alongX ? (up[1] ? 1 : up[3] ? 3 : -1) : (up[0] ? 0 : up[2] ? 2 : -1);
+    this.flat(M, x, y, z, uv('rail'), alongX ? 1 : 0, lift);
+  },
+  // flat quad on top of a cell; k = quarter turns of the texture; rise = side (0 N,1 E,2 S,3 W) raised one block (ramp)
+  flat(M, x, y, z, t, k = 0, rise = -1) {
     const base = M.p.length / 3, h = y + 0.06;
-    M.p.push(x, h, z + 1, x + 1, h, z + 1, x + 1, h, z, x, h, z);
-    M.u.push(t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]); M.c.push(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
+    // vertices: SW, SE, NE, NW
+    const hs = [h, h, h, h], side = [[2, 3], [1, 2], [0, 1], [0, 3]];
+    if (rise >= 0) for (const v of side[rise]) hs[v] += 1;
+    M.p.push(x, hs[0], z + 1, x + 1, hs[1], z + 1, x + 1, hs[2], z, x, hs[3], z);
+    const C = [[t[0], t[1]], [t[2], t[1]], [t[2], t[3]], [t[0], t[3]]];
+    for (let i = 0; i < 4; i++) M.u.push(...C[(i + k) % 4]);
+    M.c.push(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
     M.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
   },
   // load / unload chunks around the camera, a few per frame (closest first)
